@@ -19,6 +19,8 @@ import AttendanceTracker from "./pages/AttendanceTracker";
 import AttendanceForm from "./pages/AttendanceForm";
 import MonthlyAttendanceReport from "./pages/MonthlyAttendanceReport";
 import ActivityLogs from "./pages/ActivityLogs";
+import MedicEvaluation from "./pages/MedicEvaluation";
+import MedicExam from "./pages/MedicExam";
 
 
 /* ===== Layout & Guards ===== */
@@ -35,6 +37,9 @@ function App() {
 
         {/* ===== Public Attendance Form (QR Code Access) ===== */}
         <Route path="/attendance" element={<AttendanceForm />} />
+
+        {/* ===== Public Medic Evaluation Exam (shared link) ===== */}
+        <Route path="/exam" element={<MedicExam />} />
 
         <Route
           path="/"
@@ -73,6 +78,7 @@ function App() {
           <Route path="attendance-tracker" element={<AttendanceTracker />} />
           <Route path="reports/monthly-attendance" element={<MonthlyAttendanceReport />} />
           <Route path="activity-logs" element={<ActivityLogs />} />
+          <Route path="medic-evaluation" element={<MedicEvaluation />} />
         </Route>
 
         {/* ===== Fallback ===== */}

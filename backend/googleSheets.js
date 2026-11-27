@@ -694,3 +694,59 @@ export async function addLog(row) {
   });
 }
 
+
+// =======================================================
+// MEDIC EVALUATIONS (exam results)
+// Sheet: Evaluations — created automatically on first write.
+// Columns: [AttemptId, SubmittedAt, MedicName, Branch, MedicId, Exam, Correct,
+//           Total, Percent, Result, StartedAt, DurationMin, SubmitMode, AnswersJSON]
+// =======================================================
+const EVALUATIONS_HEADERS = [
+    "رقم المحاولة", "تاريخ التسليم", "اسم المسعف", "الفرع", "معرف المسعف", "الامتحان",
+    "العلامة", "عدد الأسئلة", "النسبة %", "النتيجة", "وقت البدء", "المدة (دقيقة)", "طريقة التسليم", "الإجابات",
+];
+let evaluationsSheetReady = false;
+
+async function ensureEvaluationsSheet() {
+    if (evaluationsSheetReady) return;
+    const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
+    const exists = meta.data.sheets.some((s) => s.properties.title === "Evaluations");
+    if (!exists) {
+        await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SPREADSHEET_ID,
+            requestBody: { requests: [{ addSheet: { properties: { title: "Evaluations" } } }] },
+        });
+        await sheets.spreadsheets.values.update({
+            spreadsheetId: SPREADSHEET_ID,
+            range: "Evaluations!A1:N1",
+            valueInputOption: "RAW",
+            requestBody: { values: [EVALUATIONS_HEADERS] },
+        });
+    }
+    evaluationsSheetReady = true;
+}
+
+export async function getEvaluations() {
+    try {
+        const res = await sheets.spreadsheets.values.get({
+            spreadsheetId: SPREADSHEET_ID,
+            range: "Evaluations!A2:N",
+        });
+        return res.data.values || [];
+    } catch (e) {
+        // Sheet not created yet (no submissions) → empty list
+        console.error("Error fetching evaluations:", e.message);
+        return [];
+    }
+}
+
+export async function addEvaluation(row) {
+    await ensureEvaluationsSheet();
+    await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Evaluations!A:N",
+        // RAW: names and answers are user-controlled — never let Sheets evaluate them as formulas
+        valueInputOption: "RAW",
+        requestBody: { values: [row] },
+    });
+}

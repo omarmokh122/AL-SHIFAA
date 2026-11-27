@@ -82,6 +82,7 @@ export default function Sidebar({ isOpen, onClose, isMobile }) {
             </div>
             <NavLink to="/medic-schedules" style={linkStyle}>دوامات المسعفين</NavLink>
             <NavLink to="/attendance-tracker" style={linkStyle}>حضور المسعفين</NavLink>
+            <NavLink to="/medic-evaluation" style={linkStyle}>تقييم المسعفين</NavLink>
           </>
         )}
 

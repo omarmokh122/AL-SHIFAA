@@ -35,8 +35,18 @@ import {
   getLogs,
   addLog,
   uploadToDrive,
-  deleteFromDrive
+  deleteFromDrive,
+  getEvaluations,
+  addEvaluation
 } from "./googleSheets.js";
+import {
+  EXAMS,
+  DEFAULT_EXAM_ID,
+  QUESTIONS_PER_ATTEMPT,
+  startAttempt,
+  verifyToken,
+  gradeAttempt,
+} from "./exams/examEngine.js";
 
 console.log("✅ index.js loaded");
 
@@ -839,6 +849,146 @@ app.post("/logs", async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error("POST /logs error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================
+// MEDIC EVALUATION (EXAM) ROUTES
+// Public: /exam/info, /exam/start, /exam/submit (opened from the shared exam link)
+// Admin page: /exam/results
+// Answers never leave the server; the 30-minute limit is enforced via the signed token.
+// =====================
+
+// Medic list exposes id + name + branch only (no phone, blood type, etc.)
+async function getExamMedics() {
+  const rows = await getMedicalTeam();
+  return rows
+    .filter((r) => r[0] && r[1] && String(r[1]).trim())
+    .map((r) => ({ id: String(r[0]), name: String(r[1]).trim(), branch: r[2] || "" }));
+}
+
+app.get("/exam/info", async (req, res) => {
+  try {
+    const exam = EXAMS[req.query.exam || DEFAULT_EXAM_ID];
+    if (!exam) return res.status(404).json({ success: false, error: "Unknown exam" });
+    const medics = await getExamMedics();
+    res.json({
+      success: true,
+      exam: {
+        id: exam.id,
+        title: exam.title,
+        durationMinutes: exam.durationMinutes,
+        passPercent: exam.passPercent,
+        questionCount: Math.min(QUESTIONS_PER_ATTEMPT, exam.questions.length),
+      },
+      medics,
+    });
+  } catch (error) {
+    console.error("GET /exam/info error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post("/exam/start", async (req, res) => {
+  try {
+    const { medicId, exam: examId } = req.body || {};
+    if (!medicId) return res.status(400).json({ success: false, error: "medicId is required" });
+    if (examId && !EXAMS[examId]) return res.status(404).json({ success: false, error: "Unknown exam" });
+
+    // The name/branch come from the sheet, not from the client
+    const medic = (await getExamMedics()).find((m) => m.id === String(medicId));
+    if (!medic) return res.status(404).json({ success: false, error: "Medic not found" });
+
+    const attempt = startAttempt({ examId: examId || DEFAULT_EXAM_ID, medic });
+    res.json({ success: true, serverNow: Date.now(), medic, ...attempt });
+  } catch (error) {
+    console.error("POST /exam/start error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post("/exam/submit", async (req, res) => {
+  try {
+    const { token, answers, mode } = req.body || {};
+    const check = verifyToken(token);
+    if (!check.ok) {
+      const status = check.reason === "expired" ? 410 : 400;
+      return res.status(status).json({ success: false, error: check.reason });
+    }
+    const p = check.payload;
+
+    // Idempotent: auto-submit + manual click (or a retry) must not create two rows
+    const existing = (await getEvaluations()).find((r) => r[0] === p.aid);
+    if (existing) {
+      return res.json({
+        success: true,
+        duplicate: true,
+        result: {
+          correct: Number(existing[6]), total: Number(existing[7]), percent: Number(existing[8]),
+          passed: existing[9] === "ناجح", passPercent: EXAMS[p.exam].passPercent,
+          durationMin: Number(existing[11]), medicName: p.name,
+        },
+      });
+    }
+
+    const safeAnswers = answers && typeof answers === "object" ? answers : {};
+    const result = gradeAttempt(p, safeAnswers);
+    const submittedAt = Date.now();
+    const durationMin = Math.round(((Math.min(submittedAt, p.deadline) - p.startedAt) / 60000) * 10) / 10;
+    const submitMode = mode === "timeout" ? "انتهاء الوقت" : "يدوي";
+
+    // Keep only answers to questions in this attempt
+    const recorded = {};
+    for (const qid of p.qids) if (safeAnswers[qid] !== undefined) recorded[qid] = String(safeAnswers[qid]).slice(0, 20);
+
+    await addEvaluation([
+      p.aid,
+      new Date(submittedAt).toISOString(),
+      p.name,
+      p.branch,
+      p.mid,
+      EXAMS[p.exam].title,
+      result.correct,
+      result.total,
+      result.percent,
+      result.passed ? "ناجح" : "راسب",
+      new Date(p.startedAt).toISOString(),
+      durationMin,
+      submitMode,
+      JSON.stringify(recorded),
+    ]);
+
+    res.json({ success: true, result: { ...result, durationMin, medicName: p.name } });
+  } catch (error) {
+    console.error("POST /exam/submit error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.get("/exam/results", async (req, res) => {
+  try {
+    const rows = await getEvaluations();
+    const data = rows
+      .filter((r) => r[0])
+      .map((r) => ({
+        attemptId: r[0],
+        submittedAt: r[1],
+        medicName: r[2],
+        branch: r[3],
+        medicId: r[4],
+        exam: r[5],
+        correct: Number(r[6]),
+        total: Number(r[7]),
+        percent: Number(r[8]),
+        result: r[9],
+        startedAt: r[10],
+        durationMin: Number(r[11]),
+        submitMode: r[12],
+      }));
+    res.json({ success: true, count: data.length, data });
+  } catch (error) {
+    console.error("GET /exam/results error:", error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });

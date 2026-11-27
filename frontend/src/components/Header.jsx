@@ -27,6 +27,7 @@ export default function Header({ onMenuClick, isMobile }) {
     "attendance-tracker": "سجل الحضور",
     "monthly-attendance": "تقرير الحضور الشهري",
     "borrowed-assets": "الأصول المعارة",
+    "medic-evaluation": "تقييم المسعفين",
   };
 
   const pathSegments = location.pathname.split("/").filter(Boolean);

@@ -8,6 +8,8 @@ import {
     verifyToken,
     gradeAttempt,
     signToken,
+    examSummary,
+    topicBreakdownFromAnswers,
     QUESTIONS_PER_ATTEMPT,
     GRACE_SECONDS,
 } from "./examEngine.js";
@@ -33,14 +35,14 @@ test("question bank is well-formed", () => {
         assert.ok(q.q.trim() && q.topic.trim());
     }
     assert.ok(BLS_LEVEL_0.questions.length >= QUESTIONS_PER_ATTEMPT);
-    assert.equal(BLS_LEVEL_0.durationMinutes, 30);
+    assert.equal(BLS_LEVEL_0.secondsPerQuestion, 15);
 });
 
 test("attempt serves N unique questions without leaking answers", () => {
     const a = startAttempt({ medic, secret, now: 1_000 });
     assert.equal(a.questions.length, QUESTIONS_PER_ATTEMPT);
     assert.equal(new Set(a.questions.map((q) => q.id)).size, QUESTIONS_PER_ATTEMPT);
-    assert.equal(a.deadline - a.startedAt, 30 * 60 * 1000);
+    assert.equal(a.deadline - a.startedAt, QUESTIONS_PER_ATTEMPT * 15 * 1000); // 40 × 15 s = 10 min
 
     const json = JSON.stringify(a);
     assert.ok(!json.includes('"correct"'), "response must not contain the correct field");
@@ -123,4 +125,35 @@ test("token: tampering, wrong secret, and deadline are enforced", () => {
 test("signToken/verifyToken round-trip", () => {
     const t = signToken({ aid: "x", deadline: Date.now() + 1000 }, secret);
     assert.equal(verifyToken(t, { secret }).payload.aid, "x");
+});
+
+test("exam summary: 15 s per question, 10-minute total for 40 questions", () => {
+    const sum = examSummary(BLS_LEVEL_0);
+    assert.equal(sum.secondsPerQuestion, 15);
+    assert.equal(sum.questionCount, 40);
+    assert.equal(sum.durationSeconds, 600);
+});
+
+test("each attempt gets a different question draw and order", () => {
+    const orders = new Set();
+    for (let i = 0; i < 20; i++) orders.add(startAttempt({ medic, secret }).questions.map((q) => q.id).join(","));
+    assert.equal(orders.size, 20, "20 attempts should give 20 different question orders");
+
+    // Option order changes too
+    const q0 = BLS_LEVEL_0.questions[0];
+    const positions = new Set();
+    for (let i = 0; i < 40; i++) {
+        const q = startAttempt({ medic, secret }).questions.find((x) => x.id === q0.id);
+        if (q) positions.add(q.options.findIndex((o) => o.text === q0.correct));
+    }
+    assert.ok(positions.size > 1, "correct option should not always sit in the same position");
+});
+
+test("topic breakdown can be rebuilt from stored answers", () => {
+    const a = startAttempt({ medic, secret });
+    const { payload } = verifyToken(a.token, { secret, now: a.startedAt });
+    const answers = Object.fromEntries(a.questions.map((q) => [q.id, correctIdOf(a, q)]));
+    const live = gradeAttempt(payload, answers, secret).byTopic;
+    const rebuilt = topicBreakdownFromAnswers(BLS_LEVEL_0.id, payload.aid, answers, secret);
+    assert.deepEqual(rebuilt, live);
 });

@@ -699,30 +699,37 @@ export async function addLog(row) {
 // MEDIC EVALUATIONS (exam results)
 // Sheet: Evaluations — created automatically on first write.
 // Columns: [AttemptId, SubmittedAt, MedicName, Branch, MedicId, Exam, Correct,
-//           Total, Percent, Result, StartedAt, DurationMin, SubmitMode, AnswersJSON]
+//           Total, Percent, Result, StartedAt, DurationMin, SubmitMode, AnswersJSON,
+//           Notes, TopicsJSON]
 // =======================================================
 const EVALUATIONS_HEADERS = [
     "رقم المحاولة", "تاريخ التسليم", "اسم المسعف", "الفرع", "معرف المسعف", "الامتحان",
     "العلامة", "عدد الأسئلة", "النسبة %", "النتيجة", "وقت البدء", "المدة (دقيقة)", "طريقة التسليم", "الإجابات",
+    "ملاحظات", "تفصيل المحاور",
 ];
 let evaluationsSheetReady = false;
 
+async function getEvaluationsSheetId() {
+    const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
+    const sheet = meta.data.sheets.find((s) => s.properties.title === "Evaluations");
+    return sheet ? sheet.properties.sheetId : null;
+}
+
 async function ensureEvaluationsSheet() {
     if (evaluationsSheetReady) return;
-    const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
-    const exists = meta.data.sheets.some((s) => s.properties.title === "Evaluations");
-    if (!exists) {
+    if ((await getEvaluationsSheetId()) === null) {
         await sheets.spreadsheets.batchUpdate({
             spreadsheetId: SPREADSHEET_ID,
             requestBody: { requests: [{ addSheet: { properties: { title: "Evaluations" } } }] },
         });
-        await sheets.spreadsheets.values.update({
-            spreadsheetId: SPREADSHEET_ID,
-            range: "Evaluations!A1:N1",
-            valueInputOption: "RAW",
-            requestBody: { values: [EVALUATIONS_HEADERS] },
-        });
     }
+    // Idempotent: also adds the newer header columns to a tab created by an earlier version
+    await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Evaluations!A1:P1",
+        valueInputOption: "RAW",
+        requestBody: { values: [EVALUATIONS_HEADERS] },
+    });
     evaluationsSheetReady = true;
 }
 
@@ -730,7 +737,7 @@ export async function getEvaluations() {
     try {
         const res = await sheets.spreadsheets.values.get({
             spreadsheetId: SPREADSHEET_ID,
-            range: "Evaluations!A2:N",
+            range: "Evaluations!A2:P",
         });
         return res.data.values || [];
     } catch (e) {
@@ -744,9 +751,47 @@ export async function addEvaluation(row) {
     await ensureEvaluationsSheet();
     await sheets.spreadsheets.values.append({
         spreadsheetId: SPREADSHEET_ID,
-        range: "Evaluations!A:N",
+        range: "Evaluations!A:P",
         // RAW: names and answers are user-controlled — never let Sheets evaluate them as formulas
         valueInputOption: "RAW",
         requestBody: { values: [row] },
+    });
+}
+
+async function findEvaluationRowIndex(attemptId) {
+    const res = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Evaluations!A:A",
+    });
+    const rows = res.data.values || [];
+    // index 0 is the header row; never match it
+    const idx = rows.findIndex((r, i) => i > 0 && r[0] === attemptId);
+    if (idx === -1) throw new Error("Evaluation not found");
+    return idx;
+}
+
+export async function updateEvaluation(attemptId, row) {
+    await ensureEvaluationsSheet();
+    const idx = await findEvaluationRowIndex(attemptId);
+    await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: `Evaluations!A${idx + 1}:P${idx + 1}`,
+        valueInputOption: "RAW",
+        requestBody: { values: [row] },
+    });
+}
+
+export async function deleteEvaluation(attemptId) {
+    const idx = await findEvaluationRowIndex(attemptId);
+    const sheetId = await getEvaluationsSheetId();
+    await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ID,
+        requestBody: {
+            requests: [{
+                deleteDimension: {
+                    range: { sheetId, dimension: "ROWS", startIndex: idx, endIndex: idx + 1 },
+                },
+            }],
+        },
     });
 }

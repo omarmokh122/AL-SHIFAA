@@ -97,6 +97,18 @@ function optionsOf(q, secret, aid) {
 }
 
 // ---------- attempt ----------
+export function examSummary(exam) {
+    const questionCount = Math.min(QUESTIONS_PER_ATTEMPT, exam.questions.length);
+    return {
+        id: exam.id,
+        title: exam.title,
+        passPercent: exam.passPercent,
+        secondsPerQuestion: exam.secondsPerQuestion,
+        questionCount,
+        durationSeconds: questionCount * exam.secondsPerQuestion,
+    };
+}
+
 export function startAttempt({ examId = DEFAULT_EXAM_ID, medic, now = Date.now(), rand = Math.random, secret = getExamSecret() }) {
     const exam = EXAMS[examId];
     if (!exam) throw new Error("Unknown exam");
@@ -104,7 +116,7 @@ export function startAttempt({ examId = DEFAULT_EXAM_ID, medic, now = Date.now()
     const count = Math.min(QUESTIONS_PER_ATTEMPT, exam.questions.length);
     const picked = shuffle(exam.questions, rand).slice(0, count);
 
-    const deadline = now + exam.durationMinutes * 60 * 1000;
+    const deadline = now + count * exam.secondsPerQuestion * 1000;
     const payload = {
         aid: crypto.randomUUID(),
         exam: exam.id,
@@ -119,7 +131,7 @@ export function startAttempt({ examId = DEFAULT_EXAM_ID, medic, now = Date.now()
     return {
         token: signToken(payload, secret),
         attemptId: payload.aid,
-        exam: { id: exam.id, title: exam.title, durationMinutes: exam.durationMinutes, passPercent: exam.passPercent },
+        exam: examSummary(exam),
         startedAt: now,
         deadline,
         questions: picked.map((q) => ({
@@ -163,4 +175,27 @@ export function gradeAttempt(payload, answers = {}, secret = getExamSecret()) {
         passPercent: exam.passPercent,
         byTopic,
     };
+}
+
+/**
+ * Topic breakdown from stored answers only (answered questions).
+ * Used for results saved before the topic-breakdown column existed.
+ */
+export function topicBreakdownFromAnswers(examId, aid, answers = {}, secret = getExamSecret()) {
+    const exam = EXAMS[examId];
+    if (!exam) return {};
+    const byId = new Map(exam.questions.map((q) => [q.id, q]));
+    const byTopic = {};
+    for (const [qid, chosen] of Object.entries(answers)) {
+        const q = byId.get(Number(qid));
+        if (!q) continue;
+        byTopic[q.topic] ??= { correct: 0, total: 0 };
+        byTopic[q.topic].total++;
+        if (String(chosen) === optionId(secret, aid, q.id, 0)) byTopic[q.topic].correct++;
+    }
+    return byTopic;
+}
+
+export function examByTitle(title) {
+    return Object.values(EXAMS).find((e) => e.title === title) || null;
 }

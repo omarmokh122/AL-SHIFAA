@@ -11,7 +11,8 @@
 export const BLS_LEVEL_0 = {
     id: "bls-level-0",
     title: "تقييم المسعفين – BLS Level 0",
-    durationMinutes: 30,
+    // Each question has its own 15-second window; total time = questions × 15 s.
+    secondsPerQuestion: 15,
     passPercent: 70,
     questions: [
         // ---------- مبادئ الإسعاف الأولي ----------

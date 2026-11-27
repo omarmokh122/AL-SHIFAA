@@ -7,17 +7,22 @@ import logo from "../assets/main_logo.png";
  * Public medic evaluation exam (no login) — opened from the shared link.
  * URL params: ?branch=بعلبك (optional, pre-filters the name list)
  *
- * Flow: choose branch + name → instructions → timed MCQ (server deadline) → grade.
- * In-progress attempts survive a refresh (localStorage) until the deadline.
+ * Flow: choose branch + name → instructions → one question at a time,
+ * 15 seconds each, auto-advance, no going back → grade.
+ *
+ * Timing is anchored to when each question was shown (server-adjusted clock),
+ * so refreshing the page never gives extra time: on resume, expired questions
+ * are skipped. The server also enforces the total (questions × 15 s).
  */
 
 const STORAGE_KEY = "shifaa_exam_attempt";
 const BRANCHES = ["البقاع الأوسط", "بعلبك"];
+const DEFAULT_SECONDS = 15;
 
 function loadSaved() {
     try {
         const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-        if (s && s.token && s.deadline) return s;
+        if (s && s.token && s.deadline && Number.isInteger(s.index)) return s;
     } catch {
         /* ignore */
     }
@@ -38,10 +43,20 @@ function clearAttempt() {
     }
 }
 
-const fmt = (ms) => {
-    const s = Math.max(0, Math.ceil(ms / 1000));
-    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-};
+const serverNow = (a) => Date.now() + (a?.offset || 0);
+const windowMs = (a) => (a?.exam?.secondsPerQuestion || DEFAULT_SECONDS) * 1000;
+
+/** Skip every question whose 15-second window already ended (e.g. after a refresh). */
+function catchUp(a) {
+    const w = windowMs(a);
+    let { index, qStartedAt } = a;
+    const nowS = serverNow(a);
+    while (index < a.questions.length && qStartedAt + w <= nowS) {
+        index += 1;
+        qStartedAt += w;
+    }
+    return index === a.index ? a : { ...a, index, qStartedAt };
+}
 
 export default function MedicExam() {
     const [searchParams] = useSearchParams();
@@ -51,22 +66,19 @@ export default function MedicExam() {
     const [info, setInfo] = useState(null);
     const [branch, setBranch] = useState(branchParam);
     const [medicId, setMedicId] = useState("");
-    const [attempt, setAttempt] = useState(null); // { token, deadline, offset, questions, medic, exam }
-    const [answers, setAnswers] = useState({});
-    const [current, setCurrent] = useState(0);
+    const [attempt, setAttempt] = useState(null); // { token, deadline, offset, questions, medic, exam, answers, index, qStartedAt }
     const [now, setNow] = useState(Date.now());
     const [result, setResult] = useState(null);
     const [error, setError] = useState("");
     const [starting, setStarting] = useState(false);
     const submittingRef = useRef(false);
-    const autoSubmittedRef = useRef(false);
+    const finishedRef = useRef(false);
 
     // ---------- load exam info, or resume an attempt in progress ----------
     useEffect(() => {
         const saved = loadSaved();
-        if (saved && saved.deadline > Date.now() + (saved.offset || 0) - 60_000) {
-            setAttempt(saved);
-            setAnswers(saved.answers || {});
+        if (saved && saved.deadline > serverNow(saved) - 60_000) {
+            setAttempt(catchUp(saved));
             setStage("quiz");
             return;
         }
@@ -90,14 +102,12 @@ export default function MedicExam() {
             .sort((a, b) => a.name.localeCompare(b.name, "ar"));
     }, [info, branch]);
 
-    // ---------- timer ----------
+    // ---------- clock ----------
     useEffect(() => {
         if (stage !== "quiz") return;
-        const t = setInterval(() => setNow(Date.now()), 500);
+        const t = setInterval(() => setNow(Date.now()), 200);
         return () => clearInterval(t);
     }, [stage]);
-
-    const remaining = attempt ? attempt.deadline - (now + (attempt.offset || 0)) : 0;
 
     // Warn before closing the tab mid-exam
     useEffect(() => {
@@ -117,19 +127,22 @@ export default function MedicExam() {
         try {
             const res = await api.post("/exam/start", { medicId });
             const d = res.data;
+            const offset = d.serverNow - Date.now(); // corrects a wrong phone clock
             const a = {
                 token: d.token,
                 deadline: d.deadline,
-                offset: d.serverNow - Date.now(), // corrects a wrong phone clock
+                offset,
                 questions: d.questions,
                 medic: d.medic,
                 exam: d.exam,
                 answers: {},
+                index: 0,
+                qStartedAt: Date.now() + offset,
             };
             saveAttempt(a);
+            finishedRef.current = false;
             setAttempt(a);
-            setAnswers({});
-            setCurrent(0);
+            setNow(Date.now());
             setStage("quiz");
         } catch {
             alert("تعذر بدء الامتحان. حاول مرة أخرى.");
@@ -138,56 +151,64 @@ export default function MedicExam() {
         }
     };
 
-    const choose = (qid, optionId) => {
-        setAnswers((prev) => {
-            const next = { ...prev, [qid]: optionId };
-            if (attempt) saveAttempt({ ...attempt, answers: next });
-            return next;
-        });
-    };
-
-    const submit = useCallback(
-        async (mode = "manual") => {
-            if (!attempt || submittingRef.current) return;
-            submittingRef.current = true;
-            setStage("submitting");
-            try {
-                const res = await api.post("/exam/submit", { token: attempt.token, answers, mode });
-                setResult(res.data.result);
+    const submit = useCallback(async (a, mode) => {
+        if (!a || submittingRef.current) return;
+        submittingRef.current = true;
+        setStage("submitting");
+        try {
+            const res = await api.post("/exam/submit", { token: a.token, answers: a.answers, mode });
+            setResult(res.data.result);
+            clearAttempt();
+            setStage("result");
+        } catch (err) {
+            if (err?.response?.status === 410) {
                 clearAttempt();
-                setStage("result");
-            } catch (err) {
-                if (err?.response?.status === 410) {
-                    clearAttempt();
-                    setError("انتهى وقت الامتحان قبل استلام الإجابات. يرجى مراجعة المسؤول.");
-                    setStage("error");
-                } else {
-                    // Keep the attempt so the medic can retry while time remains
-                    setError("تعذر إرسال الإجابات. تحقق من الإنترنت ثم اضغط «إعادة الإرسال».");
-                    setStage("quiz");
-                }
-            } finally {
-                submittingRef.current = false;
+                setError("انتهى وقت الامتحان قبل استلام الإجابات. يرجى مراجعة المسؤول.");
+                setStage("error");
+            } else {
+                // Keep the attempt so the medic can resend while the server deadline allows
+                setError("تعذر إرسال الإجابات. تحقق من الإنترنت ثم اضغط «إعادة الإرسال».");
+                setStage("finished");
             }
-        },
-        [attempt, answers],
-    );
-
-    // Auto-submit once at 00:00 (if it fails, the medic gets the manual "resend" button)
-    useEffect(() => {
-        if (stage === "quiz" && attempt && remaining <= 0 && !autoSubmittedRef.current) {
-            autoSubmittedRef.current = true;
-            submit("timeout");
+        } finally {
+            submittingRef.current = false;
         }
-    }, [stage, attempt, remaining, submit]);
+    }, []);
 
-    const confirmSubmit = () => {
-        const unanswered = attempt.questions.length - Object.keys(answers).length;
-        const msg = unanswered > 0
-            ? `لديك ${unanswered} سؤال بدون إجابة. هل تريد التسليم الآن؟`
-            : "هل أنت متأكد من تسليم الامتحان؟";
-        if (window.confirm(msg)) submit("manual");
+    const choose = (optionId) => {
+        if (!attempt || stage !== "quiz") return;
+        const q = attempt.questions[attempt.index];
+        const next = { ...attempt, answers: { ...attempt.answers, [q.id]: optionId } };
+        saveAttempt(next);
+        setAttempt(next);
     };
+
+    // Move to the next question (button press or 15 s elapsed). Last question → submit.
+    const advance = useCallback((mode) => {
+        if (!attempt || finishedRef.current) return;
+        const nextIndex = attempt.index + 1;
+        const next = { ...attempt, index: nextIndex, qStartedAt: serverNow(attempt) };
+        saveAttempt(next);
+        setAttempt(next);
+        if (nextIndex >= attempt.questions.length) {
+            finishedRef.current = true;
+            submit(next, mode);
+        }
+    }, [attempt, submit]);
+
+    // Per-question countdown
+    const qRemaining = attempt ? attempt.qStartedAt + windowMs(attempt) - (now + (attempt.offset || 0)) : 0;
+    useEffect(() => {
+        if (stage !== "quiz" || !attempt) return;
+        if (attempt.index >= attempt.questions.length) {
+            if (!finishedRef.current) {
+                finishedRef.current = true;
+                submit(attempt, "timeout");
+            }
+            return;
+        }
+        if (qRemaining <= 0) advance("timeout");
+    }, [stage, attempt, qRemaining, advance, submit]);
 
     // ---------- render ----------
     if (stage === "loading") return <Shell><p style={muted}>جاري التحميل...</p></Shell>;
@@ -207,12 +228,13 @@ export default function MedicExam() {
     if (stage === "select" || stage === "intro") {
         const exam = info?.exam;
         const selected = info?.medics.find((m) => m.id === medicId);
+        const totalMin = exam ? Math.round(exam.durationSeconds / 60) : 0;
         return (
             <Shell>
                 <div style={card}>
                     <h2 style={titleStyle}>{exam?.title}</h2>
                     <div style={metaRow}>
-                        <span style={chip}>⏱️ {exam?.durationMinutes} دقيقة</span>
+                        <span style={chip}>⏱️ {exam?.secondsPerQuestion} ثانية لكل سؤال</span>
                         <span style={chip}>📝 {exam?.questionCount} سؤال</span>
                         <span style={chip}>✅ النجاح من {exam?.passPercent}%</span>
                     </div>
@@ -251,11 +273,12 @@ export default function MedicExam() {
                         <>
                             <div style={hello}>👋 أهلاً <strong>{selected?.name}</strong></div>
                             <ul style={rules}>
-                                <li>مدة الامتحان <strong>{exam?.durationMinutes} دقيقة</strong> تبدأ لحظة الضغط على «ابدأ الامتحان».</li>
-                                <li>لكل سؤال إجابة صحيحة واحدة فقط.</li>
-                                <li>يمكنك التنقل بين الأسئلة وتغيير إجابتك قبل التسليم.</li>
-                                <li>عند انتهاء الوقت يتم <strong>تسليم الإجابات تلقائياً</strong>.</li>
-                                <li>لا تغلق الصفحة. إذا انقطع الإنترنت أو أُعيد تحميل الصفحة، تُستكمل من حيث توقفت.</li>
+                                <li>لكل سؤال <strong>{exam?.secondsPerQuestion} ثانية فقط</strong>. عند انتهاء الوقت ينتقل الامتحان تلقائياً للسؤال التالي.</li>
+                                <li><strong>لا يمكن الرجوع</strong> إلى سؤال سابق بعد الانتقال منه.</li>
+                                <li>لكل سؤال إجابة صحيحة واحدة فقط. يمكنك تغيير اختيارك قبل انتهاء الثواني.</li>
+                                <li>الأسئلة وترتيبها والخيارات تتغير في كل امتحان.</li>
+                                <li>المدة الإجمالية حوالي <strong>{totalMin} دقائق</strong>. يتم التسليم تلقائياً بعد آخر سؤال.</li>
+                                <li>إعادة تحميل الصفحة لا توقف الوقت.</li>
                             </ul>
                             <button style={primaryBtn} onClick={start} disabled={starting}>
                                 {starting ? "جاري التحضير..." : "▶ ابدأ الامتحان"}
@@ -293,48 +316,73 @@ export default function MedicExam() {
         );
     }
 
-    // ---------- quiz ----------
+    // ---------- submitting / failed submit ----------
+    if (stage === "submitting" || stage === "finished") {
+        return (
+            <Shell>
+                <div style={{ ...card, textAlign: "center" }}>
+                    {stage === "submitting" ? (
+                        <p style={{ fontWeight: 700 }}>جاري تسليم الإجابات...</p>
+                    ) : (
+                        <>
+                            <p style={{ fontWeight: 700, color: "#C22129" }}>{error}</p>
+                            <button
+                                style={primaryBtn}
+                                onClick={() => { setError(""); submit(attempt, "manual"); }}
+                            >
+                                إعادة الإرسال
+                            </button>
+                        </>
+                    )}
+                </div>
+            </Shell>
+        );
+    }
+
+    // ---------- quiz: one question, 15-second window ----------
     const qs = attempt.questions;
-    const q = qs[current];
-    const answeredCount = Object.keys(answers).length;
-    const low = remaining < 5 * 60 * 1000;
+    const idx = Math.min(attempt.index, qs.length - 1);
+    const q = qs[idx];
+    const total = windowMs(attempt);
+    const secsLeft = Math.max(0, Math.ceil(qRemaining / 1000));
+    const fraction = Math.max(0, Math.min(1, qRemaining / total));
+    const low = secsLeft <= 5;
+    const ringColor = low ? "#C22129" : "#2e7d32";
+    const isLast = idx === qs.length - 1;
 
     return (
         <div style={page}>
-            <div style={{ ...timerBar, background: low ? "#C22129" : "#1f2937" }}>
+            <div style={topBar}>
                 <div style={{ fontSize: 12, opacity: 0.85 }}>{attempt.medic?.name}</div>
-                <div style={{ fontSize: 24, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>⏱️ {fmt(remaining)}</div>
-                <div style={{ fontSize: 12, opacity: 0.85 }}>{answeredCount}/{qs.length} مُجاب</div>
+                <div style={{ fontSize: 14, fontWeight: 800 }}>سؤال <span dir="ltr">{idx + 1} / {qs.length}</span></div>
             </div>
             <div style={progressTrack}>
-                <div style={{ ...progressFill, width: `${(answeredCount / qs.length) * 100}%` }} />
+                <div style={{ ...progressFill, width: `${(idx / qs.length) * 100}%` }} />
             </div>
 
             <div style={{ maxWidth: 720, margin: "0 auto", padding: "16px" }}>
-                {stage === "submitting" && <div style={notice}>جاري تسليم الإجابات...</div>}
-                {error && stage === "quiz" && (
-                    <div style={{ ...notice, background: "#fdecea", color: "#C22129" }}>
-                        {error}{" "}
-                        <button style={{ ...linkBtn, display: "inline", width: "auto" }} onClick={() => { setError(""); submit("manual"); }}>
-                            إعادة الإرسال
-                        </button>
-                    </div>
-                )}
-
                 <div style={card}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#777", marginBottom: 8 }}>
-                        <span>سؤال {current + 1} من {qs.length}</span>
-                        <span>{q.topic}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                        <span style={{ fontSize: 12, color: "#777" }}>{q.topic}</span>
+                        <div
+                            aria-label={`${secsLeft} ثانية متبقية`}
+                            style={{
+                                ...ring,
+                                background: `conic-gradient(${ringColor} ${fraction * 360}deg, #eee 0deg)`,
+                            }}
+                        >
+                            <div style={{ ...ringInner, color: ringColor }}>{secsLeft}</div>
+                        </div>
                     </div>
+
                     <div style={questionText}>{q.q}</div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                         {q.options.map((o, i) => {
-                            const selected = answers[q.id] === o.id;
+                            const selected = attempt.answers[q.id] === o.id;
                             return (
                                 <button
                                     key={o.id}
-                                    onClick={() => choose(q.id, o.id)}
-                                    disabled={stage === "submitting"}
+                                    onClick={() => choose(o.id)}
                                     style={{ ...optionBtn, ...(selected ? optionSelected : {}) }}
                                 >
                                     <span style={{ ...optionLetter, ...(selected ? optionLetterSelected : {}) }}>
@@ -346,40 +394,13 @@ export default function MedicExam() {
                         })}
                     </div>
 
-                    <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-                        <button style={navBtn} disabled={current === 0} onClick={() => setCurrent((c) => c - 1)}>→ السابق</button>
-                        {current < qs.length - 1 ? (
-                            <button style={{ ...navBtn, background: "#C22129", color: "#fff", border: "none" }} onClick={() => setCurrent((c) => c + 1)}>
-                                التالي ←
-                            </button>
-                        ) : (
-                            <button style={{ ...navBtn, background: "#2e7d32", color: "#fff", border: "none" }} onClick={confirmSubmit}>
-                                ✓ تسليم
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                <div style={{ ...card, marginTop: 14 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>الانتقال إلى سؤال</div>
-                    <div style={grid}>
-                        {qs.map((x, i) => (
-                            <button
-                                key={x.id}
-                                onClick={() => setCurrent(i)}
-                                style={{
-                                    ...gridCell,
-                                    ...(answers[x.id] ? { background: "#e8f5e9", borderColor: "#81c784", color: "#2e7d32" } : {}),
-                                    ...(i === current ? { outline: "2px solid #C22129" } : {}),
-                                }}
-                            >
-                                {i + 1}
-                            </button>
-                        ))}
-                    </div>
-                    <button style={{ ...primaryBtn, background: "#2e7d32", marginTop: 14 }} onClick={confirmSubmit} disabled={stage === "submitting"}>
-                        ✓ تسليم الامتحان
+                    <button
+                        style={{ ...primaryBtn, background: isLast ? "#2e7d32" : "#C22129" }}
+                        onClick={() => advance("manual")}
+                    >
+                        {isLast ? "✓ إنهاء وتسليم" : "التالي ←"}
                     </button>
+                    <p style={{ ...muted, marginTop: 10 }}>لا يمكن الرجوع إلى هذا السؤال بعد الانتقال.</p>
                 </div>
             </div>
         </div>
@@ -413,17 +434,15 @@ const linkBtn = { width: "100%", marginTop: 8, padding: 8, border: "none", backg
 const hello = { background: "#f5f6f8", borderRadius: 10, padding: "10px 12px", marginBottom: 10 };
 const rules = { paddingRight: 20, margin: "8px 0", lineHeight: 1.9, fontSize: 14 };
 const muted = { color: "#666", fontSize: 13, textAlign: "center" };
-const timerBar = { position: "sticky", top: 0, zIndex: 10, color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 16px", transition: "background 0.3s" };
+const topBar = { position: "sticky", top: 0, zIndex: 10, color: "#fff", background: "#1f2937", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px" };
 const progressTrack = { height: 4, background: "#e0e0e0" };
-const progressFill = { height: 4, background: "#2e7d32", transition: "width 0.3s" };
+const progressFill = { height: 4, background: "#C22129", transition: "width 0.3s" };
+const ring = { width: 64, height: 64, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 64px" };
+const ringInner = { width: 52, height: 52, borderRadius: "50%", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, fontVariantNumeric: "tabular-nums" };
 const questionText = { fontSize: 17, fontWeight: 800, lineHeight: 1.7, marginBottom: 16, color: "#1f2937" };
 const optionBtn = { display: "flex", alignItems: "center", gap: 12, textAlign: "right", width: "100%", padding: "13px 14px", borderRadius: 10, border: "1.5px solid #e2e2e2", background: "#fff", fontSize: 15, lineHeight: 1.6, cursor: "pointer", color: "#1f2937" };
 const optionSelected = { borderColor: "#C22129", background: "#fdecea" };
 const optionLetter = { flex: "0 0 28px", height: 28, borderRadius: "50%", background: "#f1f1f1", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13 };
 const optionLetterSelected = { background: "#C22129", color: "#fff" };
-const navBtn = { flex: 1, padding: "12px", borderRadius: 10, border: "1px solid #ddd", background: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer" };
-const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(40px, 1fr))", gap: 6 };
-const gridCell = { padding: "8px 0", borderRadius: 8, border: "1px solid #ddd", background: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 13 };
-const notice = { background: "#fff8e1", color: "#8a6d00", padding: "10px 12px", borderRadius: 10, marginBottom: 12, fontSize: 14 };
 const scoreCircle = { width: 150, height: 150, borderRadius: "50%", border: "8px solid", margin: "18px auto", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" };
 const resultBadge = { display: "inline-block", padding: "6px 18px", borderRadius: 20, fontWeight: 800, fontSize: 16, marginBottom: 10 };

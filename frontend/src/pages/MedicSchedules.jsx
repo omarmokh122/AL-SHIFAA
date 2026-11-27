@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import api from "../api";
+import { logAction } from "../utils/logger";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import subLogo from "../assets/sub-logo.png";
@@ -55,20 +56,13 @@ function getWeekDates(weekStart) {
     return dates;
 }
 
-function getRotationIndex(dateStr) {
-    // Epoch: May 4, 2026 (Monday)
-    const epoch = new Date("2026-05-04").getTime();
-    const current = new Date(dateStr).getTime();
-    const diffWeeks = Math.floor((current - epoch) / (7 * 24 * 60 * 60 * 1000));
-    const cycle = ((diffWeeks % 5) + 5) % 5;
-    const rotationMap = [0, 1, 2, 3, 5];
-    return rotationMap[cycle];
-}
+// Rotation logic removed; all days are editable without special Sunday handling
 
 export default function MedicSchedules() {
     const user = JSON.parse(localStorage.getItem("user") || "{}");
     const [isUnlocked, setIsUnlocked] = useState(() => sessionStorage.getItem("schedule_unlocked") === "true");
     const [team, setTeam] = useState([]);
+    const [repeatDayIdx, setRepeatDayIdx] = useState(null);
     const [shifts, setShifts] = useState(() => {
         const saved = localStorage.getItem("shifaa_shifts_config");
         return saved ? JSON.parse(saved) : DEFAULT_SHIFTS;
@@ -195,6 +189,30 @@ export default function MedicSchedules() {
     function updateSupervisors(newSups) {
         setSupervisors(newSups);
         saveToBackend(schedule, newSups, shifts);
+    }
+
+    // Sunday = copy of one chosen day this week (all shifts: medics + supervisor).
+    // Saved in ONE request — saving schedule and supervisors separately would let the
+    // second request overwrite the first with stale data.
+    const SUNDAY_IDX = 6;
+    function copyDayToSunday(srcIdx) {
+        const sundayHasData = shifts.some((sh) => (schedule[`${SUNDAY_IDX}-${sh.id}`] || []).length > 0 || supervisors[`${SUNDAY_IDX}-${sh.id}`]);
+        if (sundayHasData && !window.confirm(`سيتم استبدال دوام يوم الأحد بدوام يوم ${DAYS_AR[srcIdx]}. هل تريد المتابعة؟`)) return;
+
+        const newSched = { ...schedule };
+        const newSups = { ...supervisors };
+        shifts.forEach((sh) => {
+            const srcKey = `${srcIdx}-${sh.id}`;
+            const dstKey = `${SUNDAY_IDX}-${sh.id}`;
+            newSched[dstKey] = [...(schedule[srcKey] || [])];
+            if (supervisors[srcKey]) newSups[dstKey] = supervisors[srcKey];
+            else delete newSups[dstKey];
+        });
+        setSchedule(newSched);
+        setSupervisors(newSups);
+        saveToBackend(newSched, newSups, shifts);
+        setRepeatDayIdx(srcIdx);
+        logAction("نسخ دوام إلى الأحد", `${branchFilter}: ${DAYS_AR[srcIdx]} → الأحد`);
     }
 
     // Save shifts config to local storage when it changes
@@ -585,6 +603,22 @@ export default function MedicSchedules() {
                     <span style={{ color: "#94a3b8" }}>—</span>
                     <strong style={{ color: "#0f172a" }}>{weekDates[6]}</strong>
                 </div>
+                <select
+                    value=""
+                    onChange={(e) => { if (e.target.value !== "") copyDayToSunday(Number(e.target.value)); }}
+                    style={repeatSelectStyle}
+                    title="انسخ المداومين في يوم من هذا الأسبوع إلى يوم الأحد"
+                >
+                    <option value="">📋 دوام الأحد = نسخة من يوم…</option>
+                    {DAYS_AR.slice(0, 6).map((d, i) => (
+                        <option key={i} value={i}>{d}</option>
+                    ))}
+                </select>
+                {repeatDayIdx !== null && (
+                    <span style={{ fontSize: "11px", color: "#64748b", marginRight: "6px" }}>
+                        الأحد منسوخ من {DAYS_AR[repeatDayIdx]}
+                    </span>
+                )}
             </div>
 
             {/* ===== MAIN WORKSPACE (SIDEBAR + GRID) ===== */}
@@ -690,15 +724,8 @@ export default function MedicSchedules() {
 
                                         {/* 7 Days columns (Mon - Sun, with Friday OPEN) */}
                                         {DAYS_AR.map((dayName, dayIdx) => {
-                                            let baseDayIdx = dayIdx;
-                                            let isFrozen = false;
-
-                                            // Sunday Night Shift logic: dynamically mapped from Mon/Tue/Wed/Thu/Sat
-                                            if (dayIdx === 6 && shift.start === "18:00" && shift.end === "06:00") {
-                                                baseDayIdx = getRotationIndex(weekDates[0]);
-                                                isFrozen = true;
-                                            }
-
+                                            const baseDayIdx = dayIdx; // no special Sunday rotation
+                                            const isFrozen = false;
                                             const key = `${baseDayIdx}-${shift.id}`;
                                             const names = schedule[key] || [];
                                             const supervisor = supervisors[key] || "";
@@ -1011,10 +1038,7 @@ export default function MedicSchedules() {
                                         <span style={{ color: "#C22129" }}>{formatTime(shift.start)} - {formatTime(shift.end)}</span>
                                     </td>
                                     {DAYS_AR.map((_, dayIdx) => {
-                                        let baseDayIdx = dayIdx;
-                                        if (dayIdx === 6 && shift.start === "18:00" && shift.end === "06:00") {
-                                            baseDayIdx = getRotationIndex(weekDates[0]);
-                                        }
+                                        const baseDayIdx = dayIdx; // no special Sunday rotation
 
                                         const key = `${baseDayIdx}-${shift.id}`;
                                         const names = schedule[key] || [];
@@ -1235,6 +1259,15 @@ const clearSearchBtn = {
     padding: "2px",
 };
 
+const repeatSelectStyle = {
+    padding: "6px 8px",
+    borderRadius: "6px",
+    border: "1px solid #cbd5e1",
+    background: "#fff",
+    fontSize: "12px",
+    marginLeft: "8px",
+};
+
 const sidebarMedicsScroll = {
     flex: 1,
     overflowY: "auto",
@@ -1302,7 +1335,7 @@ const tableContainer = {
 };
 
 const tableWrapper = {
-    overflowX: "auto",
+    overflowX: "hidden",
     width: "100%",
 };
 
@@ -1310,7 +1343,6 @@ const scheduleTableStyle = {
     width: "100%",
     borderCollapse: "collapse",
     fontSize: "12px",
-    minWidth: "750px",
 };
 
 const dayHeaderTh = {
@@ -1346,7 +1378,7 @@ const cellTd = {
     border: "1px solid #e2e8f0",
     verticalAlign: "top",
     transition: "background 0.15s ease",
-    minWidth: "95px",
+    minWidth: "70px",
 };
 
 const cellHeaderRow = {

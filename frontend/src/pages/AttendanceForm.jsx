@@ -34,16 +34,6 @@ function getDayIndex(dateStr) {
     return day === 0 ? 6 : day - 1;
 }
 
-function getRotationIndex(dateStr) {
-    // Epoch: May 4, 2026 (Monday)
-    const epoch = new Date("2026-05-04").getTime();
-    const current = new Date(dateStr).getTime();
-    const diffWeeks = Math.floor((current - epoch) / (7 * 24 * 60 * 60 * 1000));
-    const cycle = ((diffWeeks % 5) + 5) % 5;
-    const rotationMap = [0, 1, 2, 3, 5];
-    return rotationMap[cycle];
-}
-
 export default function AttendanceForm() {
     const [searchParams] = useSearchParams();
     const branchParam = searchParams.get("branch") || "";
@@ -60,6 +50,10 @@ export default function AttendanceForm() {
     const [fullSchedule, setFullSchedule] = useState({});
     const [fullSupervisors, setFullSupervisors] = useState({});
     const [scheduledMedics, setScheduledMedics] = useState([]);
+    // Medics who covered this shift without being scheduled for it ("آخر")
+    const [extras, setExtras] = useState([]);
+    const [showOther, setShowOther] = useState(false);
+    const [otherName, setOtherName] = useState("");
     const [supervisorsList, setSupervisorsList] = useState([]);
 
     const [shifts, setShifts] = useState(() => {
@@ -101,11 +95,7 @@ export default function AttendanceForm() {
 
     // Filter available shifts dynamically based on the schedule for the selected date
     const availableShifts = shifts.filter(s => {
-        let baseDayIdx = dayIdx;
-        if (dayIdx === 6 && s.start === "18:00" && s.end === "06:00") {
-            baseDayIdx = getRotationIndex(weekKey);
-        }
-        const key = `${baseDayIdx}-${s.id}`;
+        const key = `${dayIdx}-${s.id}`;
         const hasMedics = fullSchedule[key] && fullSchedule[key].length > 0;
         const hasSupervisor = !!fullSupervisors[key];
         return hasMedics || hasSupervisor;
@@ -126,23 +116,14 @@ export default function AttendanceForm() {
             return;
         }
 
-        let baseDayIdx = dayIdx;
-        if (dayIdx === 6 && selectedShift.start === "18:00" && selectedShift.end === "06:00") {
-            baseDayIdx = getRotationIndex(weekKey);
-        }
-
-        const key = `${baseDayIdx}-${selectedShift.id}`;
+        const key = `${dayIdx}-${selectedShift.id}`;
         const medicsInSlot = fullSchedule[key] || [];
         setScheduledMedics(medicsInSlot);
 
         // Build list of supervisors for this day across all shifts
         const supers = [];
         shifts.forEach((s) => {
-            let sBaseDayIdx = dayIdx;
-            if (dayIdx === 6 && s.start === "18:00" && s.end === "06:00") {
-                sBaseDayIdx = getRotationIndex(weekKey);
-            }
-            const supKey = `${sBaseDayIdx}-${s.id}`;
+            const supKey = `${dayIdx}-${s.id}`;
             if (fullSupervisors[supKey]) {
                 supers.push(fullSupervisors[supKey]);
             }
@@ -153,6 +134,9 @@ export default function AttendanceForm() {
         const defaultAtt = {};
         medicsInSlot.forEach((name) => { defaultAtt[name] = "حاضر"; });
         setAttendance(defaultAtt);
+        setExtras([]);
+        setShowOther(false);
+        setOtherName("");
 
     }, [date, shift, fullSchedule, fullSupervisors, dayIdx, weekKey, shifts]);
 
@@ -163,21 +147,31 @@ export default function AttendanceForm() {
         });
     }
 
+    function addOther() {
+        const name = otherName.trim().replace(/\s+/g, " ");
+        if (!name) return;
+        if (scheduledMedics.includes(name) || extras.includes(name)) {
+            alert("هذا المسعف موجود في القائمة");
+            return;
+        }
+        setExtras([...extras, name]);
+        setOtherName("");
+        setShowOther(false);
+    }
+
     async function handleSubmit() {
         if (!shift) { alert("يرجى اختيار الفترة"); return; }
         if (!recordedBy.trim()) { alert("يرجى اختيار مسؤول الدوام"); return; }
-        if (scheduledMedics.length === 0) { alert("لا يوجد مسعفين مجدولين لهذه الفترة"); return; }
+        if (scheduledMedics.length === 0 && extras.length === 0) { alert("لا يوجد مسعفين مجدولين لهذه الفترة"); return; }
 
         setLoading(true);
         try {
-            const records = scheduledMedics.map((name) => ({
-                date,
-                branch: branchParam || "",
-                shift,
-                medicName: name,
-                status: attendance[name] || "غائب",
-                recordedBy: recordedBy.trim(),
-            }));
+            const base = { date, branch: branchParam || "", shift, recordedBy: recordedBy.trim() };
+            const records = [
+                ...scheduledMedics.map((name) => ({ ...base, medicName: name, status: attendance[name] || "غائب" })),
+                // Covered someone else's shift → counted as present under their own name
+                ...extras.map((name) => ({ ...base, medicName: name, status: "حاضر" })),
+            ];
 
             await api.post("/attendance", { records });
             setSubmitted(true);
@@ -314,13 +308,72 @@ export default function AttendanceForm() {
                         })}
                     </div>
                 )}
+
+                {/* Substitutes: a medic who covered this shift without being scheduled */}
+                {shift && (
+                    <div style={{ marginTop: "10px" }}>
+                        {extras.length > 0 && (
+                            <div style={attendanceList}>
+                                {extras.map((name) => (
+                                    <div key={name} style={{ ...attendanceRow, background: "#e3f2fd", borderColor: "#90caf9", cursor: "default" }}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                            <span style={{ fontSize: "22px" }}>🔁</span>
+                                            <div>
+                                                <div style={{ fontWeight: "bold", fontSize: "14px" }}>{name}</div>
+                                                <div style={{ fontSize: "11px", color: "#1565c0" }}>بديل – داوم بغير دوامه</div>
+                                            </div>
+                                        </div>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                            <span style={{ fontSize: "12px", fontWeight: "bold", color: "#2e7d32" }}>حاضر</span>
+                                            <button
+                                                onClick={() => setExtras(extras.filter((n) => n !== name))}
+                                                style={removeBtn}
+                                                title="إزالة"
+                                            >
+                                                ✖
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {showOther ? (
+                            <div style={otherBox}>
+                                <label style={{ ...labelStyle, marginBottom: "6px" }}>اسم المسعف الذي داوم بدلاً من غيره</label>
+                                <input
+                                    list="team-names"
+                                    value={otherName}
+                                    onChange={(e) => setOtherName(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === "Enter") addOther(); }}
+                                    placeholder="اكتب أو اختر الاسم"
+                                    style={otherInput}
+                                    autoFocus
+                                />
+                                <datalist id="team-names">
+                                    {team
+                                        .filter((m) => m[1] && !scheduledMedics.includes(m[1]) && !extras.includes(m[1]))
+                                        .map((m) => <option key={m[0]} value={m[1]}>{m[2]}</option>)}
+                                </datalist>
+                                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                                    <button onClick={addOther} disabled={!otherName.trim()} style={{ ...otherAddBtn, opacity: otherName.trim() ? 1 : 0.5 }}>إضافة</button>
+                                    <button onClick={() => { setShowOther(false); setOtherName(""); }} style={otherCancelBtn}>إلغاء</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button onClick={() => setShowOther(true)} style={otherToggleBtn}>
+                                ➕ آخر (مسعف داوم بغير دوامه)
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* Submit */}
             <button
                 onClick={handleSubmit}
-                disabled={loading || scheduledMedics.length === 0}
-                style={{ ...primaryBtn, opacity: (loading || scheduledMedics.length === 0) ? 0.5 : 1 }}
+                disabled={loading || (scheduledMedics.length === 0 && extras.length === 0)}
+                style={{ ...primaryBtn, opacity: (loading || (scheduledMedics.length === 0 && extras.length === 0)) ? 0.5 : 1 }}
             >
                 {loading ? "⏳ جاري التسجيل..." : "تسجيل الحضور"}
             </button>
@@ -329,6 +382,22 @@ export default function AttendanceForm() {
 }
 
 /* ================= STYLES ================= */
+const otherToggleBtn = {
+    width: "100%",
+    padding: "10px",
+    borderRadius: "10px",
+    border: "1.5px dashed #90caf9",
+    background: "#f5faff",
+    color: "#1565c0",
+    fontWeight: "bold",
+    fontSize: "14px",
+    cursor: "pointer",
+};
+const otherBox = { border: "1px solid #bbdefb", background: "#f5faff", borderRadius: "10px", padding: "12px", marginTop: "8px" };
+const otherInput = { width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #ccc", fontSize: "14px", boxSizing: "border-box" };
+const otherAddBtn = { flex: 1, padding: "9px", border: "none", borderRadius: "8px", background: "#1565c0", color: "#fff", fontWeight: "bold", cursor: "pointer" };
+const otherCancelBtn = { flex: 1, padding: "9px", border: "1px solid #ccc", borderRadius: "8px", background: "#fff", cursor: "pointer" };
+const removeBtn = { border: "none", background: "none", color: "#c62828", fontSize: "16px", cursor: "pointer", padding: "2px 6px" };
 const formPage = {
     maxWidth: "500px", margin: "0 auto", padding: "16px",
     minHeight: "100vh", background: "#f9f9f9",

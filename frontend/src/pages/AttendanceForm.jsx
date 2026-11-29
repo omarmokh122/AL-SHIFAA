@@ -54,6 +54,7 @@ export default function AttendanceForm() {
     const [extras, setExtras] = useState([]);
     const [showOther, setShowOther] = useState(false);
     const [otherName, setOtherName] = useState("");
+    const [otherPick, setOtherPick] = useState(""); // medic id from the list, or "__new__" to type a name
     const [supervisorsList, setSupervisorsList] = useState([]);
 
     const [shifts, setShifts] = useState(() => {
@@ -137,6 +138,7 @@ export default function AttendanceForm() {
         setExtras([]);
         setShowOther(false);
         setOtherName("");
+        setOtherPick("");
 
     }, [date, shift, fullSchedule, fullSupervisors, dayIdx, weekKey, shifts]);
 
@@ -147,8 +149,15 @@ export default function AttendanceForm() {
         });
     }
 
+    // Other medics to choose from: not already on this shift, own branch first
+    const otherMedics = team
+        .filter((m) => m[1] && !scheduledMedics.includes(m[1]) && !extras.includes(m[1]))
+        .sort((a, b) => ((a[2] === branchParam ? 0 : 1) - (b[2] === branchParam ? 0 : 1)) || String(a[1]).localeCompare(String(b[1]), "ar"));
+    const otherBranches = [...new Set(otherMedics.map((m) => m[2] || "بدون فرع"))];
+
     function addOther() {
-        const name = otherName.trim().replace(/\s+/g, " ");
+        const picked = otherPick && otherPick !== "__new__" ? team.find((m) => String(m[0]) === otherPick)?.[1] : otherName;
+        const name = String(picked || "").trim().replace(/\s+/g, " ");
         if (!name) return;
         if (scheduledMedics.includes(name) || extras.includes(name)) {
             alert("هذا المسعف موجود في القائمة");
@@ -156,6 +165,7 @@ export default function AttendanceForm() {
         }
         setExtras([...extras, name]);
         setOtherName("");
+        setOtherPick("");
         setShowOther(false);
     }
 
@@ -340,24 +350,39 @@ export default function AttendanceForm() {
 
                         {showOther ? (
                             <div style={otherBox}>
-                                <label style={{ ...labelStyle, marginBottom: "6px" }}>اسم المسعف الذي داوم بدلاً من غيره</label>
-                                <input
-                                    list="team-names"
-                                    value={otherName}
-                                    onChange={(e) => setOtherName(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === "Enter") addOther(); }}
-                                    placeholder="اكتب أو اختر الاسم"
+                                <label style={{ ...labelStyle, marginBottom: "6px" }}>اختر المسعف الذي داوم بدلاً من غيره</label>
+                                <select
+                                    value={otherPick}
+                                    onChange={(e) => { setOtherPick(e.target.value); setOtherName(""); }}
                                     style={otherInput}
                                     autoFocus
-                                />
-                                <datalist id="team-names">
-                                    {team
-                                        .filter((m) => m[1] && !scheduledMedics.includes(m[1]) && !extras.includes(m[1]))
-                                        .map((m) => <option key={m[0]} value={m[1]}>{m[2]}</option>)}
-                                </datalist>
+                                >
+                                    <option value="">— اختر من المسعفين —</option>
+                                    {otherBranches.map((b) => (
+                                        <optgroup key={b} label={b}>
+                                            {otherMedics.filter((m) => (m[2] || "بدون فرع") === b).map((m) => (
+                                                <option key={m[0]} value={String(m[0])}>{m[1]}</option>
+                                            ))}
+                                        </optgroup>
+                                    ))}
+                                    <option value="__new__">✏️ اسم غير موجود في القائمة</option>
+                                </select>
+                                {otherPick === "__new__" && (
+                                    <input
+                                        value={otherName}
+                                        onChange={(e) => setOtherName(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === "Enter") addOther(); }}
+                                        placeholder="اكتب الاسم الثلاثي"
+                                        style={{ ...otherInput, marginTop: "8px" }}
+                                        autoFocus
+                                    />
+                                )}
                                 <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                                    <button onClick={addOther} disabled={!otherName.trim()} style={{ ...otherAddBtn, opacity: otherName.trim() ? 1 : 0.5 }}>إضافة</button>
-                                    <button onClick={() => { setShowOther(false); setOtherName(""); }} style={otherCancelBtn}>إلغاء</button>
+                                    {(() => {
+                                        const ready = otherPick && (otherPick !== "__new__" || otherName.trim());
+                                        return <button onClick={addOther} disabled={!ready} style={{ ...otherAddBtn, opacity: ready ? 1 : 0.5 }}>إضافة</button>;
+                                    })()}
+                                    <button onClick={() => { setShowOther(false); setOtherName(""); setOtherPick(""); }} style={otherCancelBtn}>إلغاء</button>
                                 </div>
                             </div>
                         ) : (

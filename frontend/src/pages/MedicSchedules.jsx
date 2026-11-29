@@ -63,6 +63,13 @@ export default function MedicSchedules() {
     const [isUnlocked, setIsUnlocked] = useState(() => sessionStorage.getItem("schedule_unlocked") === "true");
     const [team, setTeam] = useState([]);
     const [repeatDayIdx, setRepeatDayIdx] = useState(null);
+    // Below this width the team list moves above the grid so all 7 days fit
+    const [narrow, setNarrow] = useState(() => window.innerWidth < 1300);
+    useEffect(() => {
+        const onResize = () => setNarrow(window.innerWidth < 1300);
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+    }, []);
     const [shifts, setShifts] = useState(() => {
         const saved = localStorage.getItem("shifaa_shifts_config");
         return saved ? JSON.parse(saved) : DEFAULT_SHIFTS;
@@ -622,9 +629,9 @@ export default function MedicSchedules() {
             </div>
 
             {/* ===== MAIN WORKSPACE (SIDEBAR + GRID) ===== */}
-            <div style={workspaceLayout}>
+            <div style={narrow ? workspaceLayoutStacked : workspaceLayout}>
                 {/* 1. MEDIC LIST SIDEBAR */}
-                <div style={sidebarPanel}>
+                <div style={narrow ? sidebarPanelStacked : sidebarPanel}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                             <h4 style={{ margin: 0, fontSize: "14px", fontWeight: "700", color: "#1e293b" }}>فريق المسعفين</h4>
@@ -805,12 +812,16 @@ export default function MedicSchedules() {
                                                                         )}
                                                                         <span
                                                                             style={{
-                                                                                fontSize: "11px",
+                                                                                fontSize: "10.5px",
                                                                                 fontWeight: isSup ? "700" : "500",
                                                                                 color: isSup ? "#92400e" : "#1e293b",
-                                                                                whiteSpace: "nowrap",
+                                                                                whiteSpace: "normal",
+                                                                                overflowWrap: "break-word",
+                                                                                lineHeight: 1.25,
+                                                                                display: "-webkit-box",
+                                                                                WebkitLineClamp: 2,
+                                                                                WebkitBoxOrient: "vertical",
                                                                                 overflow: "hidden",
-                                                                                textOverflow: "ellipsis",
                                                                             }}
                                                                             title={name}
                                                                         >
@@ -846,7 +857,7 @@ export default function MedicSchedules() {
                                                                 }}
                                                                 style={emptyDropZone}
                                                             >
-                                                                + اسحب أو اضغط للإضافة
+                                                                + أضف
                                                             </div>
                                                         )}
                                                     </div>
@@ -1203,6 +1214,12 @@ const workspaceLayout = {
     alignItems: "flex-start",
 };
 
+const workspaceLayoutStacked = {
+    ...workspaceLayout,
+    flexDirection: "column",
+    alignItems: "stretch",
+};
+
 const sidebarPanel = {
     width: "230px",
     minWidth: "230px",
@@ -1214,6 +1231,14 @@ const sidebarPanel = {
     display: "flex",
     flexDirection: "column",
     boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+};
+
+const sidebarPanelStacked = {
+    ...sidebarPanel,
+    width: "100%",
+    minWidth: 0,
+    maxHeight: "240px",
+    boxSizing: "border-box",
 };
 
 const countPill = {
@@ -1334,13 +1359,18 @@ const tableContainer = {
     boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
 };
 
+// "auto", never "hidden": in RTL hidden overflow silently cuts off the last days (Sunday)
 const tableWrapper = {
-    overflowX: "hidden",
+    overflowX: "auto",
     width: "100%",
 };
 
+// Fixed layout: 8 equal columns that always fit the container; content wraps instead of
+// widening a column. Below minWidth (phones) the wrapper scrolls instead of clipping.
 const scheduleTableStyle = {
     width: "100%",
+    minWidth: "660px",
+    tableLayout: "fixed",
     borderCollapse: "collapse",
     fontSize: "12px",
 };
@@ -1348,7 +1378,7 @@ const scheduleTableStyle = {
 const dayHeaderTh = {
     background: "#C22129",
     color: "#ffffff",
-    padding: "10px 6px",
+    padding: "6px 3px",
     textAlign: "center",
     border: "1px solid #a81c22",
     width: "12.5%",
@@ -1366,7 +1396,7 @@ const shiftHeaderTh = {
 };
 
 const shiftCellTd = {
-    padding: "10px 6px",
+    padding: "6px 3px",
     textAlign: "center",
     background: "#fef2f2",
     border: "1px solid #fee2e2",
@@ -1374,19 +1404,19 @@ const shiftCellTd = {
 };
 
 const cellTd = {
-    padding: "6px",
+    padding: "3px",
     border: "1px solid #e2e8f0",
     verticalAlign: "top",
     transition: "background 0.15s ease",
-    minWidth: "70px",
+    overflow: "hidden",
 };
 
 const cellHeaderRow = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: "4px",
-    minHeight: "18px",
+    marginBottom: "2px",
+    minHeight: "16px",
 };
 
 const quickAddSlotBtn = {
@@ -1412,11 +1442,11 @@ const autoScheduleBanner = {
 };
 
 const namesScrollContainer = {
-    maxHeight: "145px",
+    maxHeight: "120px",
     overflowY: "auto",
     display: "flex",
     flexDirection: "column",
-    gap: "3px",
+    gap: "2px",
     paddingRight: "1px",
 };
 
@@ -1424,8 +1454,8 @@ const memberBadge = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "4px",
-    padding: "3px 6px",
+    gap: "2px",
+    padding: "2px 4px",
     borderRadius: "6px",
     border: "1px solid #e2e8f0",
     transition: "all 0.15s ease",
@@ -1455,7 +1485,7 @@ const emptyDropZone = {
     color: "#94a3b8",
     fontSize: "10px",
     textAlign: "center",
-    padding: "14px 4px",
+    padding: "5px 2px",
     border: "1px dashed #cbd5e1",
     borderRadius: "6px",
     cursor: "pointer",

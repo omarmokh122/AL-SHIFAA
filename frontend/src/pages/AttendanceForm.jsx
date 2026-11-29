@@ -149,10 +149,13 @@ export default function AttendanceForm() {
         });
     }
 
-    // Other medics to choose from: not already on this shift, own branch first
+    // Other medics to choose from: same branch as this attendance link only
+    // (Central Bekaa link → Central Bekaa medics, Baalbek link → Baalbek medics),
+    // excluding anyone already on this shift
+    const sameBranch = (m) => !branchParam || String(m[2] || "").trim() === branchParam.trim();
     const otherMedics = team
-        .filter((m) => m[1] && !scheduledMedics.includes(m[1]) && !extras.includes(m[1]))
-        .sort((a, b) => ((a[2] === branchParam ? 0 : 1) - (b[2] === branchParam ? 0 : 1)) || String(a[1]).localeCompare(String(b[1]), "ar"));
+        .filter((m) => m[1] && sameBranch(m) && !scheduledMedics.includes(m[1]) && !extras.includes(m[1]))
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1]), "ar"));
     const otherBranches = [...new Set(otherMedics.map((m) => m[2] || "بدون فرع"))];
 
     function addOther() {

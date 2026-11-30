@@ -1,4 +1,6 @@
 import { useLocation } from "react-router-dom";
+import { Menu, CalendarDays, MapPin } from "lucide-react";
+import { PAGE_TITLES, branchLabel } from "../navigation";
 
 export default function Header({ onMenuClick, isMobile }) {
   const user = JSON.parse(localStorage.getItem("user"));
@@ -11,122 +13,50 @@ export default function Header({ onMenuClick, isMobile }) {
     day: "numeric",
   });
 
-  const breadcrumbMap = {
-    dashboard: "لوحة التحكم",
-    cases: "الحالات",
-    financial: "المصاريف",
-    assets: "الأصول",
-    "medical-team": "الفرق الطبية",
-    donations: "التبرعات",
-    reports: "التقارير",
-    "monthly-cases": "تقرير الحالات الشهري",
-    "monthly-financial": "التقرير المالي الشهري",
-    "monthly-donations": "تقرير التبرعات الشهري",
-    "medical-profile": "ملف عضو طبي",
-    "medic-schedules": "جدول الدوامات",
-    "attendance-tracker": "سجل الحضور",
-    "monthly-attendance": "تقرير الحضور الشهري",
-    "borrowed-assets": "الأصول المعارة",
-    "medic-evaluation": "تقييم المسعفين",
-  };
-
-  const pathSegments = location.pathname.split("/").filter(Boolean);
-  const breadcrumbs = pathSegments.map((segment) => breadcrumbMap[segment] || segment);
+  const crumbs = location.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => PAGE_TITLES[segment] || segment);
+  const title = crumbs[crumbs.length - 1] || "لوحة التحكم";
+  const parents = crumbs.slice(0, -1);
 
   return (
-    <div style={{ ...header, ... (isMobile && { gridTemplateColumns: "auto 1fr auto", padding: "0 16px" }) }}>
-      {/* ===== RIGHT: USER INFO / MENU ===== */}
-      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+    <header className="topbar header-mobile">
+      <div className="topbar__start">
         {isMobile && (
-          <button
-            onClick={onMenuClick}
-            style={{
-              background: "transparent",
-              border: "none",
-              fontSize: "24px",
-              cursor: "pointer",
-              padding: "0",
-              color: "#C22129",
-            }}
-          >
-            ☰
+          <button onClick={onMenuClick} className="btn btn-ghost btn-icon" aria-label="فتح القائمة">
+            <Menu size={22} />
           </button>
         )}
-        <div>
-          <div style={username}>{isMobile ? user?.username?.split(" ")[0] : user?.username}</div>
-          {!isMobile && (
-            <div style={role}>
-              {user?.role === "super" ? "مدير النظام" : "مسؤول فرع"} –{" "}
-              {user?.role === "super" ? "جميع الفروع" : user?.branch}
-            </div>
-          )}
-        </div>
+        <nav className="topbar__crumbs" aria-label="مسار الصفحة">
+          <span className="topbar__home">AL SHIFAA</span>
+          {parents.map((p) => (
+            <span key={p}>
+              <span className="topbar__sep" aria-hidden="true">/</span>
+              {p}
+            </span>
+          ))}
+          <span>
+            <span className="topbar__sep" aria-hidden="true">/</span>
+            <span className="topbar__current" aria-current="page">{title}</span>
+          </span>
+        </nav>
       </div>
 
-      {/* ===== CENTER: BRANDING / PAGE TITLE ===== */}
-      <div style={{ ...brandingContainer, display: isMobile ? "none" : "flex" }}>
-        <span style={brandTitle}>AL SHIFAA</span>
-        {breadcrumbs.length > 0 && (
-          <span style={pageIndicator}>
-            <span style={{ margin: "0 10px", color: "#ccc" }}>|</span>
-            {breadcrumbs[breadcrumbs.length - 1]}
+      <div className="topbar__end">
+        {branchLabel(user) && (
+          <span className="chip" title="الفرع">
+            <MapPin size={14} aria-hidden="true" />
+            {branchLabel(user)}
+          </span>
+        )}
+        {!isMobile && (
+          <span className="chip" title="التاريخ">
+            <CalendarDays size={14} aria-hidden="true" />
+            {today}
           </span>
         )}
       </div>
-
-      {/* ===== LEFT: DATE ===== */}
-      <div style={{ ...date, fontSize: isMobile ? "11px" : "13px" }}>
-        {isMobile ? new Date().toLocaleDateString("ar-LB") : today}
-      </div>
-    </div>
+    </header>
   );
 }
-
-/* ================= STYLES ================= */
-
-const header = {
-  height: "72px",
-  background: "#ffffff",
-  borderBottom: "1px solid #e0e0e0",
-  display: "grid",
-  gridTemplateColumns: "1fr 1fr 1fr",
-  alignItems: "center",
-  padding: "0 32px",
-  boxSizing: "border-box",
-};
-
-const username = {
-  fontWeight: "bold",
-  fontSize: "15px",
-};
-
-const role = {
-  fontSize: "12px",
-  color: "#666",
-};
-
-const brandingContainer = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "4px",
-};
-
-const brandTitle = {
-  fontSize: "20px",
-  fontWeight: "900",
-  color: "#C22129",
-  letterSpacing: "1px",
-};
-
-const pageIndicator = {
-  fontSize: "18px",
-  fontWeight: "bold",
-  color: "#444",
-};
-
-const date = {
-  fontSize: "13px",
-  color: "#555",
-  textAlign: "left",
-};

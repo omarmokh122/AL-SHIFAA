@@ -1,44 +1,44 @@
-/* ===== GLOBAL TABLE STYLES ===== */
-
+/* ===== GLOBAL TABLE STYLES (all tables in the app) ===== */
 table {
     width: 100%;
     border-collapse: collapse;
     font-size: 14px;
-    background: #ffffff;
+    background: var(--surface);
 }
 
 /* ===== TABLE HEADER ===== */
 table thead th {
-    background-color: #f3f3f3;
-    color: #333;
-    font-weight: bold;
-    padding: 12px 10px;
-    border-bottom: 2px solid #ddd;
+    background-color: var(--surface-2);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--hairline);
     text-align: center;
     white-space: nowrap;
 }
 
 /* ===== TABLE BODY ===== */
 table tbody td {
-    padding: 10px;
-    border-bottom: 1px solid #eee;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--hairline);
     text-align: center;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
+table tbody tr:last-child td {
+    border-bottom: none;
 }
 
-/* ===== ZEBRA ROWS ===== */
-table tbody tr:nth-child(even) {
-    background-color: #fafafa;
-}
-
-/* ===== HOVER EFFECT ===== */
+/* ===== HOVER (no zebra: hairlines carry the rows) ===== */
 table tbody tr:hover {
-    background-color: #f1f1f1;
-    transition: background 0.2s ease;
+    background-color: var(--surface-2);
+    transition: background 0.15s ease;
 }
 
 /* ===== EMPTY STATE ===== */
 table tbody tr td[colspan] {
     text-align: center;
-    padding: 20px;
-    color: #777;
+    padding: 28px 16px;
+    color: var(--muted);
 }

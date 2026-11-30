@@ -28,7 +28,6 @@
 @media (max-width: 768px) {
     .main-content {
         margin-right: 0 !important;
-        padding: 16px !important;
     }
 
     .sidebar-mobile {

@@ -7,9 +7,13 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
 } from "recharts";
+import {
+  LayoutDashboard, Ambulance, HeartPulse, Banknote, Package, Users,
+  SlidersHorizontal, RotateCcw, BarChart3, Table2, ArrowLeftRight,
+} from "lucide-react";
+import { PageHeader, StatCard, Card } from "../components/ui";
 
 export default function Dashboard() {
   const user = JSON.parse(localStorage.getItem("user"));
@@ -25,6 +29,7 @@ export default function Dashboard() {
   const [team, setTeam] = useState([]);
   const [donations, setDonations] = useState([]);
   const [showUSD, setShowUSD] = useState(false);
+  const [chartView, setChartView] = useState("chart"); // chart | table
 
   /* ================= FETCH ALL ================= */
   useEffect(() => {
@@ -157,34 +162,46 @@ export default function Dashboard() {
   });
 
   /* ================= UI ================= */
-  return (
-    <div dir="rtl" style={{ padding: "24px", width: "100%", background: "#f9f9f9", minHeight: "100vh" }}>
-      <h2 style={{ color: "#333", marginBottom: "8px" }}>لوحة التحكم</h2>
+  const filtersActive = Boolean(day || month || year || selectedBranch);
+  const maxCases = Math.max(0, ...chartData.map((d) => d.cases));
+  const scopeText = [
+    year ? `سنة ${year}` : "كل السنوات",
+    user.role === "super" ? (selectedBranch || "كل الفروع") : user.branch,
+  ].join(" • ");
 
-      <p style={{ color: "#666", width: "100%", marginBottom: "26px", lineHeight: "1.7" }}>
-        تتيح لك لوحة التحكم متابعة الأداء العام للجمعية بشكل سريع ومركزي، من
-        خلال عرض ملخص الحالات الطبية، التبرعات، الأصول، والفريق الطبي حسب
-        الفترة الزمنية المختارة والفرع.
-      </p>
+  const donationsValue = showUSD
+    ? `$${(totalUSD + (totalLBP / 89500)).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+    : `${(totalLBP + (totalUSD * 89500)).toLocaleString()} ل.ل`;
+
+  return (
+    <div className="page" dir="rtl">
+      <PageHeader
+        icon={LayoutDashboard}
+        title="لوحة التحكم"
+        description="ملخص سريع لأداء الجمعية: الحالات الطبية، التبرعات، الأصول والفريق الطبي حسب الفترة والفرع."
+      />
 
       {/* ===== FILTERS ===== */}
-      <div style={filterBox} className="form-grid-mobile">
+      <div className="toolbar" role="group" aria-label="تصفية البيانات">
+        <span className="toolbar__label"><SlidersHorizontal size={15} aria-hidden="true" /> تصفية</span>
+
         <input
           type="date"
-          style={selectStyle}
+          className="input input--sm"
           value={day}
           onChange={e => setDay(e.target.value)}
+          aria-label="اليوم"
         />
 
-        <select style={selectStyle} value={month} onChange={e => setMonth(e.target.value)}>
-          <option value="">الشهر</option>
-          {[...Array(12)].map((_, i) => (
-            <option key={i} value={i + 1}>{i + 1}</option>
+        <select className="select select--sm" value={month} onChange={e => setMonth(e.target.value)} aria-label="الشهر">
+          <option value="">كل الأشهر</option>
+          {monthsNames.map((m, i) => (
+            <option key={i} value={i + 1}>{m}</option>
           ))}
         </select>
 
-        <select style={selectStyle} value={year} onChange={e => setYear(e.target.value)}>
-          <option value="">السنة</option>
+        <select className="select select--sm" value={year} onChange={e => setYear(e.target.value)} aria-label="السنة">
+          <option value="">كل السنوات</option>
           {[2024, 2025, 2026, 2027].map(y => (
             <option key={y} value={y}>{y}</option>
           ))}
@@ -192,9 +209,10 @@ export default function Dashboard() {
 
         {user.role === "super" && (
           <select
-            style={{ ...selectStyle, borderColor: '#C22129', fontWeight: 'bold' }}
+            className="select select--sm"
             value={selectedBranch}
             onChange={e => setSelectedBranch(e.target.value)}
+            aria-label="الفرع"
           >
             <option value="">كل الفروع</option>
             <option value="البقاع الأوسط">البقاع الأوسط</option>
@@ -202,102 +220,111 @@ export default function Dashboard() {
           </select>
         )}
 
-        <button
-          onClick={() => { setDay(""); setMonth(""); setYear(""); setSelectedBranch(""); }}
-          style={{ background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: "8px" }}
-          title="إلغاء الفلاتر"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="#C22129" xmlns="http://www.w3.org/2000/svg"><path d="M3 4a1 1 0 0 1 1-1h16a1 1 0 0 1 .77 1.64l-6.27 7.53V19a1 1 0 0 1-1.45.89l-4-2A1 1 0 0 1 9 17v-3.83L3.23 5.64A1 1 0 0 1 3 5V4z"/></svg>
-        </button>
+        {filtersActive && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => { setDay(""); setMonth(""); setYear(""); setSelectedBranch(""); }}
+          >
+            <RotateCcw size={15} aria-hidden="true" /> إلغاء الفلاتر
+          </button>
+        )}
       </div>
 
       {/* ===== SUMMARY CARDS ===== */}
-      <div style={cardsGrid} className="dashboard-grid">
-        <Card title="عدد الحالات الطبية" value={filteredCases.length} color="#C22129" />
-        <Card title="عدد المصابين" value={totalPatients} color="#C22129" />
-        <Card
-          title="إجمالي التبرعات النقدية"
-          value={showUSD
-            ? `$${(totalUSD + (totalLBP / 89500)).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-            : `${(totalLBP + (totalUSD * 89500)).toLocaleString()} ل.ل`
-          }
-          color="#2e7d32"
+      <div className="stat-grid">
+        <StatCard icon={Ambulance} tone="brand" label="الحالات الطبية" value={filteredCases.length.toLocaleString()} />
+        <StatCard icon={HeartPulse} tone="brand" label="عدد المصابين" value={totalPatients.toLocaleString()} />
+        <StatCard
+          icon={Banknote}
+          tone="success"
+          label="التبرعات النقدية"
+          value={donationsValue}
+          hint={<><ArrowLeftRight size={12} aria-hidden="true" /> اضغط للتحويل إلى {showUSD ? "الليرة" : "الدولار"}</>}
           onClick={() => setShowUSD(!showUSD)}
+          title="تبديل العملة"
         />
-        <Card title="عدد الأصول" value={filteredAssets.length} color="#1976d2" />
-        <Card title="عدد الفريق الطبي" value={filteredTeam.length} color="#ed6c02" />
+        <StatCard icon={Package} tone="info" label="الأصول" value={filteredAssets.length.toLocaleString()} />
+        <StatCard icon={Users} tone="warning" label="الفريق الطبي" value={filteredTeam.length.toLocaleString()} />
       </div>
 
       {/* ===== CHART SECTION ===== */}
-      <div style={chartSection}>
-        <h3 style={{ marginBottom: "20px", fontSize: "18px" }}>توزيع الحالات الطبية خلال العام</h3>
-        <div style={{ width: "100%", height: 350 }}>
-          <ResponsiveContainer>
-            <BarChart data={chartData} barSize={32} margin={{ left: 10, right: 10, top: 5, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="name" />
-              <YAxis width={60} tick={{ dx: -25, textAnchor: 'end' }} />
-              <Tooltip />
-              <Legend formatter={(value) => <span style={{ marginRight: '8px', marginLeft: '4px' }}>{value}</span>} />
-              <Bar dataKey="cases" name="عدد الحالات" fill="#C22129" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      <Card
+        title="الحالات الطبية خلال العام"
+        subtitle={scopeText}
+        actions={
+          <div className="seg" role="tablist" aria-label="طريقة العرض">
+            <button type="button" role="tab" aria-selected={chartView === "chart"} className={`seg__btn${chartView === "chart" ? " is-on" : ""}`} onClick={() => setChartView("chart")}>
+              <BarChart3 size={15} aria-hidden="true" /> مخطط
+            </button>
+            <button type="button" role="tab" aria-selected={chartView === "table"} className={`seg__btn${chartView === "table" ? " is-on" : ""}`} onClick={() => setChartView("table")}>
+              <Table2 size={15} aria-hidden="true" /> جدول
+            </button>
+          </div>
+        }
+      >
+        {chartView === "chart" ? (
+          <div style={{ width: "100%", height: 320 }} dir="ltr">
+            <ResponsiveContainer>
+              <BarChart data={chartData} margin={{ left: 4, right: 4, top: 8, bottom: 0 }}>
+                <CartesianGrid stroke="var(--hairline)" vertical={false} />
+                {/* RTL reading order: January on the right */}
+                <XAxis
+                  dataKey="name"
+                  reversed
+                  tickLine={false}
+                  axisLine={{ stroke: "var(--hairline-strong)" }}
+                  tick={{ fill: "var(--muted)", fontSize: 12 }}
+                  interval={0}
+                />
+                <YAxis
+                  orientation="right"
+                  allowDecimals={false}
+                  width={36}
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fill: "var(--muted)", fontSize: 12 }}
+                />
+                <Tooltip
+                  cursor={{ fill: "var(--brand-50)" }}
+                  content={<ChartTooltip />}
+                />
+                <Bar dataKey="cases" name="عدد الحالات" fill="var(--brand-600)" maxBarSize={24} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>الشهر</th><th>عدد الحالات</th></tr>
+              </thead>
+              <tbody>
+                {chartData.map((d) => (
+                  <tr key={d.name}>
+                    <td>{d.name}</td>
+                    <td style={{ fontWeight: d.cases === maxCases && maxCases > 0 ? 700 : 400 }}>{d.cases}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
 
-/* ================= COMPONENT ================= */
-function Card({ title, value, color, onClick }) {
+/* ================= CHART TOOLTIP ================= */
+function ChartTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
   return (
-    <div style={{ ...card, cursor: onClick ? "pointer" : "default" }} onClick={onClick}>
-      <div style={{ fontSize: "14px", color: "#666", marginBottom: "8px" }}>{title}</div>
-      <div style={{ fontSize: "24px", fontWeight: "bold", color: color }}>
-        {value}
+    <div className="chart-tooltip" dir="rtl">
+      <div className="chart-tooltip__label">{label}</div>
+      <div className="chart-tooltip__row">
+        <span className="chart-tooltip__swatch" aria-hidden="true" />
+        عدد الحالات: <strong>{payload[0].value}</strong>
       </div>
-      {onClick && <div style={{ fontSize: "10px", color: "#999", marginTop: "4px" }}>اضغط للتحويل</div>}
     </div>
   );
 }
-
-/* ================= STYLES ================= */
-const filterBox = {
-  display: "flex",
-  gap: "12px",
-  marginBottom: "24px",
-};
-
-const selectStyle = {
-  padding: "8px 12px",
-  borderRadius: "8px",
-  border: "1px solid #ddd",
-  background: "#fff",
-  minWidth: "120px",
-  outline: "none",
-};
-
-const cardsGrid = {
-  display: "grid",
-  gridTemplateColumns: "repeat(5, 1fr)",
-  gap: "12px",
-  marginBottom: "28px",
-};
-
-const card = {
-  background: "#fff",
-  border: "1px solid #ddd",
-  borderRadius: "10px",
-  padding: "16px",
-  textAlign: "center",
-  boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
-  transition: "transform 0.2s ease",
-};
-
-const chartSection = {
-  background: "#fff",
-  padding: "24px",
-  borderRadius: "16px",
-  boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
-  border: "1px solid #eee",
-};

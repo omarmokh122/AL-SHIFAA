@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
-import Breadcrumb from "./Breadcrumb";
 import "../responsive.css";
+import "../styles/shell.css";
 
 export default function MainLayout() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -28,7 +28,7 @@ export default function MainLayout() {
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
 
   return (
-    <div style={{ direction: "rtl", position: "relative" }}>
+    <div className="app-shell" dir="rtl">
       {/* Sidebar */}
       <Sidebar isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} isMobile={isMobile} />
 
@@ -38,28 +38,13 @@ export default function MainLayout() {
       )}
 
       {/* المحتوى الرئيسي */}
-      <div
-        className="main-content"
-        style={{
-          marginRight: isMobile ? "0" : "220px",
-          transition: "margin-right 0.3s ease",
-          minHeight: "100vh",
-          background: "#ffffff",
-        }}
-      >
+      <div className="main-content app-main">
         <Header onMenuClick={toggleMenu} isMobile={isMobile} />
 
         {/* محتوى الصفحات */}
-        <div
-          style={{
-            padding: isMobile ? "16px" : "24px 32px",
-            width: "100%",
-            boxSizing: "border-box",
-          }}
-        >
-
+        <main className="app-content">
           <Outlet />
-        </div>
+        </main>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import api from "../api";
+import FormLinks from "../components/FormLinks";
 
 /* ===== ASSET OPTIONS ===== */
 const MARKAZ_ASSETS = [
@@ -225,6 +226,12 @@ export default function Assets() {
                 التشغيلية. يساعد هذا السجل الإدارة على متابعة حالة الأصول
                 وكمياتها ومواقعها بشكل منظم ودقيق.
             </p>
+
+            <FormLinks
+                path="/assets-form"
+                title="رابط نموذج تسجيل الأصول الثابتة"
+                hint="أرسل الرابط لمسؤول الجرد أو المسعفين لتسجيل أصول المركز وسيارات الإسعاف. تُضاف مباشرة إلى سجل الأصول."
+            />
 
             {/* ===== ADD ASSET ===== */}
             <section style={section}>

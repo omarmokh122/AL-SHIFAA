@@ -21,6 +21,8 @@ import MonthlyAttendanceReport from "./pages/MonthlyAttendanceReport";
 import ActivityLogs from "./pages/ActivityLogs";
 import MedicEvaluation from "./pages/MedicEvaluation";
 import MedicExam from "./pages/MedicExam";
+import AssetForm from "./pages/AssetForm";
+import LoanForm from "./pages/LoanForm";
 
 
 /* ===== Layout & Guards ===== */
@@ -40,6 +42,10 @@ function App() {
 
         {/* ===== Public Medic Evaluation Exam (shared link) ===== */}
         <Route path="/exam" element={<MedicExam />} />
+
+        {/* ===== Public Asset Forms (shared links) ===== */}
+        <Route path="/assets-form" element={<AssetForm />} />
+        <Route path="/loan-form" element={<LoanForm />} />
 
         <Route
           path="/"

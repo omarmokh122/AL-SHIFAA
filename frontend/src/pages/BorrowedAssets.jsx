@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import api from "../api";
+import FormLinks from "../components/FormLinks";
 
 const BORROWABLE_ITEMS = ["كراسي معاقين", "ووكر متحرك", "فرشات هوا", "تخوت مرضى", "جهاز أوكسجين", "عكازات"];
 
@@ -281,6 +282,12 @@ export default function BorrowedAssets() {
                 نظام إدارة الأصول المعارة يتيح لك تتبع الأدوات والمعدات المستعارة خارجيًا.
                 الكروت أدناه تعرض الكميات المتاحة والمعارة لكل نوع من الأصول.
             </p>
+
+            <FormLinks
+                path="/loan-form"
+                title="رابط نموذج إعارة المعدات"
+                hint="عند تسليم جهاز لمستفيد، تُعبّأ معلومات الإعارة من خلال هذا الرابط وتُضاف مباشرة إلى سجل الإعارات."
+            />
 
             {/* Inventory Cards */}
             <section style={section}>

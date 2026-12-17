@@ -269,7 +269,7 @@ export default function Cases() {
             {/* ===== SEARCH & FILTER ===== */}
             <section style={section}>
                 <h4 style={sectionTitle}>البحث والتصفية</h4>
-                <div style={filterBar} className="form-grid-mobile">
+                <div style={filterBar} className="form-grid-mobile stack-mobile">
                     <input
                         type="text"
                         placeholder="بحث في الملاحظات أو نوع الحالة..."

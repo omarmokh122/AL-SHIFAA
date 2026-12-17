@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import api from "../api";
 import { useSearchParams } from "react-router-dom";
+import { UserCheck, CircleCheck, CircleX, Repeat, Plus, X, LoaderCircle, Send, TriangleAlert } from "lucide-react";
+import PublicFormShell from "../components/PublicFormShell";
 
 /**
  * PUBLIC attendance form — accessed via direct link.
@@ -39,7 +41,10 @@ export default function AttendanceForm() {
     const branchParam = searchParams.get("branch") || "";
 
     const [team, setTeam] = useState([]);
-    const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
+    const [date, setDate] = useState(() => {
+        const d = new Date(); // local date — toISOString() is UTC and shows yesterday after midnight in Lebanon
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    });
     const [shift, setShift] = useState("");
     const [recordedBy, setRecordedBy] = useState("");
     const [attendance, setAttendance] = useState({});
@@ -197,126 +202,101 @@ export default function AttendanceForm() {
 
     if (submitted) {
         return (
-            <div dir="rtl" style={successPage}>
-                <div style={successCard}>
-                    <div style={{ fontSize: "60px", marginBottom: "16px" }}>✅</div>
-                    <h2 style={{ margin: "0 0 8px 0", color: "#2e7d32" }}>تم تسجيل الحضور بنجاح</h2>
-                    <p style={{ color: "#555", marginBottom: "20px" }}>
-                        شكراً لك، {recordedBy}. تم تسجيل حضور فريق {branchParam} لفترة {shift}.
-                    </p>
-                    <button onClick={() => { setSubmitted(false); }} style={primaryBtn}>
-                        تسجيل حضور جديد
+            <PublicFormShell icon={UserCheck} title="تسجيل حضور المسعفين" branch={branchParam}>
+                <div className="card success-panel">
+                    <span className="success-panel__icon"><CircleCheck size={30} /></span>
+                    <h3 style={{ margin: "0 0 4px" }}>تم تسجيل الحضور بنجاح</h3>
+                    <p className="muted" style={{ margin: 0, fontSize: 14 }}>شكراً لك، {recordedBy}.</p>
+                    <div className="summary-list">
+                        <div><span>الفرع</span><strong>{branchParam}</strong></div>
+                        <div><span>الفترة</span><strong>{shift}</strong></div>
+                        <div><span>التاريخ</span><strong dir="ltr">{date}</strong></div>
+                    </div>
+                    <button className="btn btn-primary" style={{ width: "100%" }} onClick={() => { setSubmitted(false); }}>
+                        <Plus size={18} /> تسجيل حضور جديد
                     </button>
                 </div>
-            </div>
+            </PublicFormShell>
         );
     }
 
+    const nothingToSave = scheduledMedics.length === 0 && extras.length === 0;
+    const presentCount = scheduledMedics.filter((n) => attendance[n] === "حاضر").length + extras.length;
+
     return (
-        <div dir="rtl" style={formPage}>
-            {/* Header */}
-            <div style={formHeader}>
-                <div style={{ fontSize: "28px", fontWeight: "bold", color: "#C22129" }}>الشِفاء</div>
-                <div style={{ fontSize: "12px", color: "#666" }}>تسجيل حضور المسعفين</div>
-            </div>
-
-            {/* Info Bar */}
-            <div style={infoBar}>
-                <div><strong>الفرع:</strong> {branchParam || "غير محدد"}</div>
-                <div><strong>اليوم:</strong> {DAYS_AR[getDayIndex(date)] || ""}</div>
-            </div>
-
-            {/* Date Picker */}
-            <div style={fieldGroup}>
-                <label style={labelStyle}>التاريخ</label>
-                <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    style={inputField}
-                />
-            </div>
-
-            {/* Shift Selector */}
-            <div style={fieldGroup}>
-                <label style={labelStyle}>الفترة</label>
-                <select value={shift} onChange={(e) => setShift(e.target.value)} style={inputField}>
-                    <option value="">اختر الفترة</option>
-                    {availableShifts.map((s) => (
-                        <option key={s.id} value={s.label}>
-                            {s.label} ({formatTime(s.start)} - {formatTime(s.end)})
-                        </option>
-                    ))}
-                </select>
-                {availableShifts.length === 0 && (
-                    <div style={{ fontSize: "11px", color: "#666", marginTop: "4px" }}>
-                        لا يوجد فترات مجدولة في هذا اليوم
+        <PublicFormShell
+            icon={UserCheck}
+            title="تسجيل حضور المسعفين"
+            subtitle="اختر الفترة، ثم اضغط على اسم كل مسعف حاضر."
+            branch={branchParam || "غير محدد"}
+        >
+            <div className="card form-stack">
+                <div className="form-row-2">
+                    <div className="field">
+                        <label className="field__label" htmlFor="att-date">التاريخ</label>
+                        <input id="att-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+                        <span className="field__hint">اليوم: {DAYS_AR[getDayIndex(date)] || "—"}</span>
                     </div>
-                )}
-            </div>
-
-            {/* مسؤول الدوام dropdown */}
-            <div style={fieldGroup}>
-                <label style={labelStyle}>مسؤول الدوام</label>
-                {supervisorsList.length > 0 ? (
-                    <select value={recordedBy} onChange={(e) => setRecordedBy(e.target.value)} style={inputField}>
-                        <option value="">اختر مسؤول الدوام</option>
-                        {supervisorsList.map((s, i) => (
-                            <option key={i} value={s}>{s}</option>
-                        ))}
-                    </select>
-                ) : (
-                    <input
-                        type="text"
-                        value={recordedBy}
-                        onChange={(e) => setRecordedBy(e.target.value)}
-                        placeholder="أدخل اسم مسؤول الدوام"
-                        style={inputField}
-                    />
-                )}
-                {supervisorsList.length === 0 && shift && (
-                    <div style={{ fontSize: "11px", color: "#e65100", marginTop: "4px" }}>
-                        ⚠️ لم يتم تعيين مسؤول دوام لهذا اليوم في جدول الدوامات
+                    <div className="field">
+                        <label className="field__label" htmlFor="att-shift">الفترة</label>
+                        <select id="att-shift" className="select" value={shift} onChange={(e) => setShift(e.target.value)}>
+                            <option value="">اختر الفترة</option>
+                            {availableShifts.map((s) => (
+                                <option key={s.id} value={s.label}>
+                                    {s.label} ({formatTime(s.start)} - {formatTime(s.end)})
+                                </option>
+                            ))}
+                        </select>
+                        {availableShifts.length === 0 && <span className="field__hint">لا يوجد فترات مجدولة في هذا اليوم</span>}
                     </div>
-                )}
+                </div>
+
+                <div className="field">
+                    <label className="field__label" htmlFor="att-sup">مسؤول الدوام</label>
+                    {supervisorsList.length > 0 ? (
+                        <select id="att-sup" className="select" value={recordedBy} onChange={(e) => setRecordedBy(e.target.value)}>
+                            <option value="">اختر مسؤول الدوام</option>
+                            {supervisorsList.map((s, i) => (
+                                <option key={i} value={s}>{s}</option>
+                            ))}
+                        </select>
+                    ) : (
+                        <input id="att-sup" type="text" className="input" value={recordedBy} onChange={(e) => setRecordedBy(e.target.value)} placeholder="أدخل اسم مسؤول الدوام" />
+                    )}
+                    {supervisorsList.length === 0 && shift && (
+                        <span className="field__error" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <TriangleAlert size={14} /> لم يتم تعيين مسؤول دوام لهذا اليوم في جدول الدوامات
+                        </span>
+                    )}
+                </div>
             </div>
 
-            {/* Medics List */}
-            <div style={fieldGroup}>
-                <label style={labelStyle}>
-                    المسعفون المجدولون ({scheduledMedics.length})
-                </label>
+            <section className="card" style={{ marginTop: 12 }}>
+                <div className="att-head">
+                    <h3 className="card__title" style={{ margin: 0 }}>المسعفون المجدولون ({scheduledMedics.length})</h3>
+                    {shift && !nothingToSave && <span className="badge badge--success">حاضر: {presentCount}</span>}
+                </div>
+
                 {!shift ? (
-                    <div style={emptyHint}>اختر الفترة أولاً لعرض المسعفين المجدولين</div>
+                    <div className="att-empty">اختر الفترة أولاً لعرض المسعفين المجدولين</div>
                 ) : scheduledMedics.length === 0 ? (
-                    <div style={emptyHint}>لا يوجد مسعفين مجدولين لهذه الفترة في هذا اليوم</div>
+                    <div className="att-empty">لا يوجد مسعفين مجدولين لهذه الفترة في هذا اليوم</div>
                 ) : (
-                    <div style={attendanceList}>
+                    <div className="att-list">
                         {scheduledMedics.map((name, i) => {
                             const isPresent = attendance[name] === "حاضر";
                             return (
-                                <div
+                                <button
+                                    type="button"
                                     key={i}
                                     onClick={() => toggleAttendance(name)}
-                                    style={{
-                                        ...attendanceRow,
-                                        background: isPresent ? "#e8f5e9" : "#ffebee",
-                                        borderColor: isPresent ? "#81c784" : "#ef9a9a",
-                                    }}
+                                    aria-pressed={isPresent}
+                                    className={`att-row ${isPresent ? "is-present" : "is-absent"}`}
                                 >
-                                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                        <span style={{ fontSize: "22px" }}>{isPresent ? "✅" : "❌"}</span>
-                                        <div>
-                                            <div style={{ fontWeight: "bold", fontSize: "14px" }}>{name}</div>
-                                        </div>
-                                    </div>
-                                    <div style={{
-                                        fontSize: "12px", fontWeight: "bold",
-                                        color: isPresent ? "#2e7d32" : "#c62828",
-                                    }}>
-                                        {isPresent ? "حاضر" : "غائب"}
-                                    </div>
-                                </div>
+                                    {isPresent ? <CircleCheck size={22} aria-hidden="true" /> : <CircleX size={22} aria-hidden="true" />}
+                                    <span className="att-row__name">{name}</span>
+                                    <span className="att-row__status">{isPresent ? "حاضر" : "غائب"}</span>
+                                </button>
                             );
                         })}
                     </div>
@@ -324,42 +304,29 @@ export default function AttendanceForm() {
 
                 {/* Substitutes: a medic who covered this shift without being scheduled */}
                 {shift && (
-                    <div style={{ marginTop: "10px" }}>
+                    <div style={{ marginTop: 10 }}>
                         {extras.length > 0 && (
-                            <div style={attendanceList}>
+                            <div className="att-list">
                                 {extras.map((name) => (
-                                    <div key={name} style={{ ...attendanceRow, background: "#e3f2fd", borderColor: "#90caf9", cursor: "default" }}>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                            <span style={{ fontSize: "22px" }}>🔁</span>
-                                            <div>
-                                                <div style={{ fontWeight: "bold", fontSize: "14px" }}>{name}</div>
-                                                <div style={{ fontSize: "11px", color: "#1565c0" }}>بديل – داوم بغير دوامه</div>
-                                            </div>
-                                        </div>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                            <span style={{ fontSize: "12px", fontWeight: "bold", color: "#2e7d32" }}>حاضر</span>
-                                            <button
-                                                onClick={() => setExtras(extras.filter((n) => n !== name))}
-                                                style={removeBtn}
-                                                title="إزالة"
-                                            >
-                                                ✖
-                                            </button>
-                                        </div>
+                                    <div key={name} className="att-row is-sub">
+                                        <Repeat size={20} aria-hidden="true" />
+                                        <span className="att-row__name">
+                                            {name}
+                                            <small>بديل — داوم بغير دوامه</small>
+                                        </span>
+                                        <span className="att-row__status">حاضر</span>
+                                        <button type="button" className="att-row__remove" onClick={() => setExtras(extras.filter((n) => n !== name))} aria-label={`إزالة ${name}`}>
+                                            <X size={16} />
+                                        </button>
                                     </div>
                                 ))}
                             </div>
                         )}
 
                         {showOther ? (
-                            <div style={otherBox}>
-                                <label style={{ ...labelStyle, marginBottom: "6px" }}>اختر المسعف الذي داوم بدلاً من غيره</label>
-                                <select
-                                    value={otherPick}
-                                    onChange={(e) => { setOtherPick(e.target.value); setOtherName(""); }}
-                                    style={otherInput}
-                                    autoFocus
-                                >
+                            <div className="att-other">
+                                <label className="field__label" htmlFor="att-other">اختر المسعف الذي داوم بدلاً من غيره</label>
+                                <select id="att-other" className="select" value={otherPick} onChange={(e) => { setOtherPick(e.target.value); setOtherName(""); }} autoFocus>
                                     <option value="">— اختر من المسعفين —</option>
                                     {otherBranches.map((b) => (
                                         <optgroup key={b} label={b}>
@@ -368,119 +335,43 @@ export default function AttendanceForm() {
                                             ))}
                                         </optgroup>
                                     ))}
-                                    <option value="__new__">✏️ اسم غير موجود في القائمة</option>
+                                    <option value="__new__">اسم غير موجود في القائمة…</option>
                                 </select>
                                 {otherPick === "__new__" && (
                                     <input
+                                        className="input"
                                         value={otherName}
                                         onChange={(e) => setOtherName(e.target.value)}
                                         onKeyDown={(e) => { if (e.key === "Enter") addOther(); }}
                                         placeholder="اكتب الاسم الثلاثي"
-                                        style={{ ...otherInput, marginTop: "8px" }}
                                         autoFocus
                                     />
                                 )}
-                                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                                    {(() => {
-                                        const ready = otherPick && (otherPick !== "__new__" || otherName.trim());
-                                        return <button onClick={addOther} disabled={!ready} style={{ ...otherAddBtn, opacity: ready ? 1 : 0.5 }}>إضافة</button>;
-                                    })()}
-                                    <button onClick={() => { setShowOther(false); setOtherName(""); setOtherPick(""); }} style={otherCancelBtn}>إلغاء</button>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                    <button type="button" className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={addOther} disabled={!(otherPick && (otherPick !== "__new__" || otherName.trim()))}>
+                                        <Plus size={15} /> إضافة
+                                    </button>
+                                    <button type="button" className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={() => { setShowOther(false); setOtherName(""); setOtherPick(""); }}>إلغاء</button>
                                 </div>
                             </div>
                         ) : (
-                            <button onClick={() => setShowOther(true)} style={otherToggleBtn}>
-                                ➕ آخر (مسعف داوم بغير دوامه)
+                            <button type="button" className="att-add" onClick={() => setShowOther(true)}>
+                                <Plus size={16} /> آخر (مسعف داوم بغير دوامه)
                             </button>
                         )}
                     </div>
                 )}
-            </div>
+            </section>
 
-            {/* Submit */}
             <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: "100%", height: 48, marginTop: 12 }}
                 onClick={handleSubmit}
-                disabled={loading || (scheduledMedics.length === 0 && extras.length === 0)}
-                style={{ ...primaryBtn, opacity: (loading || (scheduledMedics.length === 0 && extras.length === 0)) ? 0.5 : 1 }}
+                disabled={loading || nothingToSave}
             >
-                {loading ? "⏳ جاري التسجيل..." : "تسجيل الحضور"}
+                {loading ? <><LoaderCircle size={18} className="spin" /> جاري التسجيل…</> : <><Send size={18} /> تسجيل الحضور</>}
             </button>
-        </div>
+        </PublicFormShell>
     );
 }
-
-/* ================= STYLES ================= */
-const otherToggleBtn = {
-    width: "100%",
-    padding: "10px",
-    borderRadius: "10px",
-    border: "1.5px dashed #90caf9",
-    background: "#f5faff",
-    color: "#1565c0",
-    fontWeight: "bold",
-    fontSize: "14px",
-    cursor: "pointer",
-};
-const otherBox = { border: "1px solid #bbdefb", background: "#f5faff", borderRadius: "10px", padding: "12px", marginTop: "8px" };
-const otherInput = { width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #ccc", fontSize: "14px", boxSizing: "border-box" };
-const otherAddBtn = { flex: 1, padding: "9px", border: "none", borderRadius: "8px", background: "#1565c0", color: "#fff", fontWeight: "bold", cursor: "pointer" };
-const otherCancelBtn = { flex: 1, padding: "9px", border: "1px solid #ccc", borderRadius: "8px", background: "#fff", cursor: "pointer" };
-const removeBtn = { border: "none", background: "none", color: "#c62828", fontSize: "16px", cursor: "pointer", padding: "2px 6px" };
-const formPage = {
-    maxWidth: "500px", margin: "0 auto", padding: "16px",
-    minHeight: "100vh", background: "#f9f9f9",
-    fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
-};
-
-const formHeader = {
-    textAlign: "center", padding: "20px 0 12px", marginBottom: "12px",
-    borderBottom: "2px solid #C22129",
-};
-
-const infoBar = {
-    display: "flex", justifyContent: "space-between", padding: "10px 14px",
-    background: "#fff", borderRadius: "8px", fontSize: "13px", marginBottom: "14px",
-    border: "1px solid #eee",
-};
-
-const fieldGroup = { marginBottom: "14px" };
-
-const labelStyle = {
-    display: "block", fontSize: "13px", fontWeight: "bold", marginBottom: "6px", color: "#333",
-};
-
-const inputField = {
-    width: "100%", padding: "12px", border: "1px solid #ddd", borderRadius: "8px",
-    fontSize: "14px", outline: "none", boxSizing: "border-box", background: "#fff",
-};
-
-const attendanceList = {
-    display: "flex", flexDirection: "column", gap: "6px",
-};
-
-const attendanceRow = {
-    display: "flex", justifyContent: "space-between", alignItems: "center",
-    padding: "12px 14px", borderRadius: "10px", cursor: "pointer",
-    border: "2px solid", transition: "all 0.2s",
-};
-
-const primaryBtn = {
-    width: "100%", padding: "14px", background: "#C22129", color: "#fff",
-    border: "none", borderRadius: "10px", fontSize: "16px", fontWeight: "bold",
-    cursor: "pointer", marginTop: "10px",
-};
-
-const successPage = {
-    display: "flex", justifyContent: "center", alignItems: "center",
-    minHeight: "100vh", background: "#f9f9f9", padding: "20px",
-};
-
-const successCard = {
-    textAlign: "center", background: "#fff", borderRadius: "16px",
-    padding: "40px 30px", maxWidth: "400px", boxShadow: "0 4px 20px rgba(0,0,0,0.08)",
-};
-
-const emptyHint = {
-    textAlign: "center", color: "#999", padding: "20px", background: "#fff",
-    borderRadius: "8px", border: "1px dashed #ddd", fontSize: "13px",
-};

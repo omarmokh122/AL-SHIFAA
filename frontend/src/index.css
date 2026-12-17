@@ -129,6 +129,28 @@ input, select, textarea {
   font-family: inherit;
   font-size: 14px;
   color: var(--ink);
+  max-width: 100%;
+}
+/* One select look on every browser: Safari ignores height/padding on native selects,
+   which collapsed them to ~24px. !important on the arrow beats inline `background:` shorthands. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 40px;
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: left 12px center !important;
+  background-size: 14px !important;
+  padding-left: 34px !important;
+  cursor: pointer;
+}
+.select--sm { min-height: 36px; }
+input[type="date"], input[type="month"], input[type="time"] {
+  min-height: 40px;
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: var(--surface);
 }
 /* Focus state for every field in the app (inline styles can't express :focus) */
 input:focus, select:focus, textarea:focus {
@@ -631,14 +653,20 @@ button.stat:hover {
   flex-direction: column;
   gap: 14px;
 }
+/* minmax(0, …): a bare 1fr can't shrink below an input's intrinsic width (~340px in Safari),
+   which pushed two-field rows past the card edge on phones */
 .form-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 @media (max-width: 420px) {
-  .form-row-2 { grid-template-columns: 1fr; }
+  .form-row-2 { grid-template-columns: minmax(0, 1fr); }
 }
+.field { min-width: 0; }
+.field > .input,
+.field > .select,
+.field > .textarea { width: 100%; box-sizing: border-box; }
 .req {
   color: var(--brand-600);
   margin-inline-start: 2px;
@@ -877,4 +905,106 @@ button.stat:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* ========================= Attendance form ========================= */
+
+.att-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.att-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.att-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--hairline);
+  background: var(--surface);
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+.att-row__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.att-row__name small {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--info);
+}
+.att-row__status {
+  font-size: 13px;
+  font-weight: 700;
+}
+.att-row.is-present {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+.att-row.is-present svg,
+.att-row.is-present .att-row__status { color: var(--success); }
+.att-row.is-absent svg,
+.att-row.is-absent .att-row__status { color: var(--danger); }
+.att-row.is-sub {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  cursor: default;
+}
+.att-row.is-sub > svg,
+.att-row.is-sub .att-row__status { color: var(--info); }
+.att-row__remove {
+  background: none;
+  border: none;
+  padding: 6px;
+  color: var(--danger);
+  display: inline-flex;
+}
+.att-add {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed var(--info-border);
+  background: var(--info-bg);
+  color: var(--info);
+  font-weight: 700;
+  border-radius: var(--radius-md);
+}
+.att-other {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--info-border);
+  background: var(--info-bg);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.att-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 20px 12px;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-md);
+  font-size: 14px;
 }

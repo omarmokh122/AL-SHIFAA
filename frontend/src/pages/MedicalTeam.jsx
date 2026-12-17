@@ -229,7 +229,7 @@ export default function MedicalTeam() {
             </div>
 
             {/* ===== SEARCH & FILTER ===== */}
-            <div style={filterBar} className="form-grid-mobile">
+            <div style={filterBar} className="form-grid-mobile stack-mobile">
                 <input
                     type="text"
                     placeholder="بحث في الاسم أو رقم الهاتف..."

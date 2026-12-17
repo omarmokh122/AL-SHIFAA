@@ -340,7 +340,7 @@ export default function Assets() {
                     </button>
                 </div>
                 {isExpanded && (
-                    <div style={filterBar} className="form-grid-mobile">
+                    <div style={filterBar} className="form-grid-mobile stack-mobile">
                         <input
                             type="text"
                             placeholder="بحث..."

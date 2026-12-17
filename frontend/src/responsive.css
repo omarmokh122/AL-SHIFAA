@@ -55,6 +55,25 @@
         grid-template-columns: 1fr !important;
     }
 
+    /* Filter rows built as flex: stack them so long option text can't push the page sideways */
+    .stack-mobile {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+    }
+    .stack-mobile > *,
+    .form-grid-mobile > * {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    /* iOS Safari zooms into any field under 16px on focus, pushing the page off-screen */
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+
     /* Table Responsiveness */
     .table-container {
         overflow-x: auto;

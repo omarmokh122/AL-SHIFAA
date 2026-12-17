@@ -9,6 +9,7 @@ import {
     UserCheck,
     ClipboardCheck,
     History,
+    Car,
 } from "lucide-react";
 
 /**
@@ -30,6 +31,7 @@ export function navGroups(user) {
                     ? [
                         { to: "/financial", label: "المصاريف", icon: Wallet, also: ["/reports/monthly-financial"] },
                         { to: "/assets", label: "الأصول", icon: Package, also: ["/borrowed-assets", "/reports/borrowed-assets"] },
+                        { to: "/trips", label: "المهمات والسيارات", icon: Car },
                     ]
                     : []),
                 { to: "/medical-team", label: "الفرق الطبية", icon: Users, also: ["/medical-profile"] },
@@ -74,6 +76,7 @@ export const PAGE_TITLES = {
     "borrowed-assets": "الأصول المعارة",
     "medic-evaluation": "تقييم المسعفين",
     "activity-logs": "سجل النشاطات",
+    trips: "المهمات والسيارات",
 };
 
 export const roleLabel = (user) => (user?.role === "super" ? "مدير النظام" : user?.role === "admin" ? "مسؤول فرع" : "مستخدم");

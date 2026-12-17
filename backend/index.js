@@ -39,7 +39,11 @@ import {
   getEvaluations,
   addEvaluation,
   updateEvaluation,
-  deleteEvaluation
+  deleteEvaluation,
+  getTrips,
+  addTrip,
+  updateTrip,
+  deleteTrip
 } from "./googleSheets.js";
 import crypto from "crypto";
 import {
@@ -52,6 +56,7 @@ import {
   gradeAttempt,
   topicBreakdownFromAnswers,
 } from "./exams/examEngine.js";
+import { buildStartRow, closeTripRow, findOpenForCar, padTrip, tripFromRow } from "./trips/tripEngine.js";
 
 console.log("✅ index.js loaded");
 
@@ -1099,6 +1104,86 @@ app.delete("/exam/results/:id", async (req, res) => {
   } catch (error) {
     const notFound = error.message === "Evaluation not found";
     console.error("DELETE /exam/results error:", error.message);
+    res.status(notFound ? 404 : 500).json({ success: false, error: error.message });
+  }
+});
+
+// =====================
+// TRIPS ROUTES (vehicle missions from the public trip form)
+// Row: [TripId, Branch, Date, Day, Shift, MissionType, CaseRef, CarNumber, CarName,
+//       Driver, Team, StartAt, StartKm, StartPhoto, EndAt, EndKm, EndPhoto,
+//       DurationMin, DistanceKm, Status, Notes, RecordedBy]
+// Start/end times are set by the server, never by the phone.
+// =====================
+// Serialise start/end so two phones can't open the same vehicle at once (single instance)
+let tripLock = Promise.resolve();
+const withTripLock = (fn) => {
+  const run = tripLock.then(fn, fn);
+  tripLock = run.catch(() => {});
+  return run;
+};
+
+app.get("/trips", async (req, res) => {
+  try {
+    const { branch, status } = req.query;
+    let data = (await getTrips()).map(padTrip);
+    if (branch) data = data.filter((r) => r[1] === branch);
+    if (status) data = data.filter((r) => r[19] === status);
+    res.json({ success: true, count: data.length, data: data.map(tripFromRow) });
+  } catch (error) {
+    console.error("GET /trips error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post("/trips/start", async (req, res) => {
+  try {
+    const built = buildStartRow(req.body);
+    if (built.errors.length) return res.status(400).json({ success: false, error: built.errors.join("، ") });
+
+    const result = await withTripLock(async () => {
+      const open = findOpenForCar((await getTrips()).map(padTrip), built.row[1], built.row[7]);
+      if (open) return { conflict: tripFromRow(open) };
+      const { row } = buildStartRow(req.body); // fresh server timestamp after waiting for the lock
+      await addTrip(row);
+      return { trip: tripFromRow(row) };
+    });
+
+    if (result.conflict) {
+      return res.status(409).json({ success: false, error: "هذه السيارة لديها مهمة جارية لم تُغلق بعد", trip: result.conflict });
+    }
+    res.json({ success: true, trip: result.trip });
+  } catch (error) {
+    console.error("POST /trips/start error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post("/trips/:id/end", async (req, res) => {
+  try {
+    const result = await withTripLock(async () => {
+      const row = (await getTrips()).map(padTrip).find((r) => r[0] === req.params.id);
+      const closed = closeTripRow(row, req.body);
+      if (closed.error) return { ...closed, trip: closed.status === 409 ? tripFromRow(row) : undefined };
+      await updateTrip(closed.row[0], closed.row);
+      return { trip: tripFromRow(closed.row) };
+    });
+
+    if (result.error) return res.status(result.status).json({ success: false, error: result.error, trip: result.trip });
+    res.json({ success: true, trip: result.trip });
+  } catch (error) {
+    console.error("POST /trips/:id/end error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.delete("/trips/:id", async (req, res) => {
+  try {
+    await withTripLock(() => deleteTrip(req.params.id));
+    res.json({ success: true });
+  } catch (error) {
+    const notFound = error.message === "Trip not found";
+    console.error("DELETE /trips error:", error.message);
     res.status(notFound ? 404 : 500).json({ success: false, error: error.message });
   }
 });

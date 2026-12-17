@@ -761,3 +761,120 @@ button.stat:hover {
     animation: none !important;
   }
 }
+
+/* ========================= Trip form (vehicle missions) ========================= */
+
+.trip-live {
+  text-align: center;
+  margin-bottom: 12px;
+  background: var(--brand-50);
+  border-color: var(--brand-200);
+}
+.trip-live__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-700);
+}
+.trip-live__clock {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand-700);
+  line-height: 1.2;
+  margin: 4px 0;
+}
+.trip-live__meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.trip-open-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trip-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+.trip-open.is-mine {
+  border-color: var(--brand-200);
+  background: var(--brand-50);
+}
+.trip-open > div:first-child {
+  flex: 1;
+}
+.trip-open__car {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.trip-open__meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trip-open__clock {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand-700);
+  font-size: 15px;
+}
+.chip-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-pick {
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.chip-pick.is-on {
+  background: var(--brand-50);
+  border-color: var(--brand-600);
+  color: var(--brand-700);
+  font-weight: 700;
+}
+.photo-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 110px;
+  border: 1.5px dashed var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 10px;
+}
+.photo-drop img {
+  max-height: 160px;
+  max-width: 100%;
+  border-radius: 6px;
+}
+.photo-drop span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

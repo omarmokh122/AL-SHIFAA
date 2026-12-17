@@ -23,6 +23,8 @@ import MedicEvaluation from "./pages/MedicEvaluation";
 import MedicExam from "./pages/MedicExam";
 import AssetForm from "./pages/AssetForm";
 import LoanForm from "./pages/LoanForm";
+import TripForm from "./pages/TripForm";
+import Trips from "./pages/Trips";
 
 
 /* ===== Layout & Guards ===== */
@@ -46,6 +48,9 @@ function App() {
         {/* ===== Public Asset Forms (shared links) ===== */}
         <Route path="/assets-form" element={<AssetForm />} />
         <Route path="/loan-form" element={<LoanForm />} />
+
+        {/* ===== Public Vehicle Mission Form (QR in each ambulance) ===== */}
+        <Route path="/trip-form" element={<TripForm />} />
 
         <Route
           path="/"
@@ -73,6 +78,7 @@ function App() {
           <Route path="financial" element={<Financial />} />
           <Route path="assets" element={<Assets />} />
           <Route path="borrowed-assets" element={<BorrowedAssets />} />
+          <Route path="trips" element={<Trips />} />
           <Route
             path="reports/borrowed-assets"
             element={<BorrowedAssetsReport />}

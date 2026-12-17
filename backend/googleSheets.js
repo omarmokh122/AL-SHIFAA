@@ -795,3 +795,102 @@ export async function deleteEvaluation(attemptId) {
         },
     });
 }
+
+// =======================================================
+// TRIPS (vehicle missions: start → end, odometer, duration)
+// Sheet: Trips — created automatically on first write.
+// Columns: [TripId, Branch, Date, Day, Shift, MissionType, CaseRef, CarNumber,
+//           CarName, Driver, Team, StartAt, StartKm, StartPhoto, EndAt, EndKm,
+//           EndPhoto, DurationMin, DistanceKm, Status, Notes, RecordedBy]
+// =======================================================
+const TRIPS_HEADERS = [
+    "رقم المهمة", "الفرع", "التاريخ", "اليوم", "الدوام", "نوع المهمة", "الحالة / الوجهة", "رقم السيارة",
+    "السيارة", "السائق", "الفريق", "وقت الانطلاق", "عداد الانطلاق (كم)", "صورة عداد الانطلاق", "وقت العودة", "عداد العودة (كم)",
+    "صورة عداد العودة", "المدة (دقيقة)", "المسافة (كم)", "الوضع", "ملاحظات", "سجّلها",
+];
+let tripsSheetReady = false;
+
+async function getTripsSheetId() {
+    const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
+    const sheet = meta.data.sheets.find((s) => s.properties.title === "Trips");
+    return sheet ? sheet.properties.sheetId : null;
+}
+
+async function ensureTripsSheet() {
+    if (tripsSheetReady) return;
+    if ((await getTripsSheetId()) === null) {
+        await sheets.spreadsheets.batchUpdate({
+            spreadsheetId: SPREADSHEET_ID,
+            requestBody: { requests: [{ addSheet: { properties: { title: "Trips" } } }] },
+        });
+    }
+    await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Trips!A1:V1",
+        valueInputOption: "RAW",
+        requestBody: { values: [TRIPS_HEADERS] },
+    });
+    tripsSheetReady = true;
+}
+
+export async function getTrips() {
+    try {
+        const res = await sheets.spreadsheets.values.get({
+            spreadsheetId: SPREADSHEET_ID,
+            range: "Trips!A2:V",
+        });
+        return res.data.values || [];
+    } catch (e) {
+        // Sheet not created yet (no trips) → empty list
+        console.error("Error fetching trips:", e.message);
+        return [];
+    }
+}
+
+export async function addTrip(row) {
+    await ensureTripsSheet();
+    await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Trips!A:V",
+        // RAW: names/notes come from a public form — never let Sheets evaluate them as formulas
+        valueInputOption: "RAW",
+        requestBody: { values: [row] },
+    });
+}
+
+async function findTripRowIndex(tripId) {
+    const res = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "Trips!A:A",
+    });
+    const rows = res.data.values || [];
+    const idx = rows.findIndex((r, i) => i > 0 && r[0] === tripId);
+    if (idx === -1) throw new Error("Trip not found");
+    return idx;
+}
+
+export async function updateTrip(tripId, row) {
+    await ensureTripsSheet();
+    const idx = await findTripRowIndex(tripId);
+    await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: `Trips!A${idx + 1}:V${idx + 1}`,
+        valueInputOption: "RAW",
+        requestBody: { values: [row] },
+    });
+}
+
+export async function deleteTrip(tripId) {
+    const idx = await findTripRowIndex(tripId);
+    const sheetId = await getTripsSheetId();
+    await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: SPREADSHEET_ID,
+        requestBody: {
+            requests: [{
+                deleteDimension: {
+                    range: { sheetId, dimension: "ROWS", startIndex: idx, endIndex: idx + 1 },
+                },
+            }],
+        },
+    });
+}

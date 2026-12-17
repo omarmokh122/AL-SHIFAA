@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test exams/examEngine.test.js"
+    "test": "node --test exams/examEngine.test.js trips/tripEngine.test.js"
   },
   "keywords": [],
   "author": "",
